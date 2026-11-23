@@ -48,15 +48,31 @@ To develop a database-driven system that improves rental property management and
 
 ## 5. Data Source
 
-**Proposed dataset:** Free Rental Management Dataset.
+**Primary dataset:** Rental Management Dataset
 
 Source: https://databasesample.com/datasets/rental-management
 
-Format: CSV, JSON
+Format: JSON
 
-The dataset will be evaluated for its suitability, record count, licence, data quality and compatibility with the project's database requirements.
+Total records: 900 records distributed across six sections.
 
-Additional real-world rental information will be investigated through landlord interviews and appropriately anonymized data collection.
+| Dataset section | Records |
+|---|---:|
+| Landlords | 50 |
+| Properties | 100 |
+| Units | 200 |
+| Maintenance Requests | 100 |
+| Tenancies | 150 |
+| Rent Payments | 300 |
+| **Total** | **900** |
+
+**Dataset characteristics:** The dataset contains synthetic records created for educational and software testing purposes. It is licensed under CC0 1.0 Public Domain.
+
+The dataset will be used for initial database population, development, testing and system demonstrations.
+
+Primary research will also be conducted through an interview with a landlord in Kigali to understand real rental management processes and challenges.
+
+Following initial data import, landlords will be able to register new information and manage rental activities through the system.
 
 ## 6. Planned Database Entities
 
@@ -114,4 +130,3 @@ The project is organized into research, documentation, data, database implementa
 ## 10. References
 
 Research papers, reports, existing rental management systems, datasets and technical documentation will be documented in `docs/research/research_log.md`.
-
