@@ -54,16 +54,61 @@ The dataset is licensed under CC0 1.0, as stated by its publisher.
 
 ### 6. Data Quality Assessment
 
-The following checks will be conducted before database import:
+The original JSON dataset was inspected using PowerShell before database import. The assessment covered missing values, duplicate identifiers, foreign-key references, date formats, numeric values and logical consistency.
 
-- Identification of missing values.
-- Identification of duplicate records.
-- Verification of primary identifiers.
-- Verification of relationships between dataset sections.
-- Identification of inconsistent data formats.
-- Validation of dates and monetary values.
+#### 6.1 Missing Values
 
-**Data quality assessment status:** Pending detailed inspection.
+| Dataset Section | Field | Missing Records |
+|---|---|---:|
+| Landlords | phone | 3 |
+| Units | unit_number | 24 |
+| Tenancies | tenant_name | 16 |
+| Maintenance Requests | description | 12 |
+| **Total** | | **55** |
+
+#### 6.2 Duplicate Identifier Assessment
+
+No duplicate IDs were found in any of the six dataset sections.
+
+#### 6.3 Relationship Assessment
+
+All five tested foreign-key relationships had zero invalid references:
+
+- Properties → Landlords: 0 invalid references.
+- Units → Properties: 0 invalid references.
+- Tenancies → Units: 0 invalid references.
+- Rent Payments → Tenancies: 0 invalid references.
+- Maintenance Requests → Units: 0 invalid references.
+
+#### 6.4 Date and Numeric Assessment
+
+- Invalid date formats in the four tested date fields: 0.
+- Non-numeric values in the six tested numeric fields: 0.
+- Tenancy end dates earlier than start dates: 0.
+- Zero or negative rent prices: 0.
+- Zero or negative payment amounts: 0.
+- Negative bedroom counts: 0.
+- Negative bathroom counts: 0.
+- Zero or negative property areas: 0.
+
+#### 6.5 Suspicious Text Values
+
+A keyword-based inspection identified:
+
+| Field | Suspicious Records |
+|---|---:|
+| Property addresses | 39 |
+| Unit numbers | 67 |
+
+Some values contain unrelated sentences instead of realistic property addresses or unit identifiers. These findings require further investigation during data cleaning.
+
+#### 6.6 Assessment Conclusion
+
+The dataset contains 900 records distributed across six sections. Although its identifiers and tested relationships are consistent, missing values and suspicious text entries affect its quality.
+
+The original raw dataset has not been modified. Identified problems will be documented and addressed during the data-cleaning phase.
+
+**Data quality assessment status: Completed.** 
 
 ### 7. Limitations
 
@@ -87,3 +132,16 @@ Primary research through an interview with a landlord in Kigali will complement 
 ### 9. Data Preservation
 
 The original downloaded JSON file will be preserved without modification in the project's raw data directory. Any cleaned or transformed data will be stored separately.
+
+
+### Payment Date Consistency
+
+A comparison was performed between each rent payment date and the start and end dates of its associated tenancy.
+
+- Total rent payment records checked: 300
+- Payments dated before the associated tenancy start date: 169
+- Payments dated after the associated tenancy end date: 90
+- Payments dated within the tenancy period: 41
+- Total payment-date anomalies requiring verification: 259 (86.3%)
+
+These are potential date inconsistencies, not automatically confirmed errors. Some payments may represent advance payments, deposits, or late settlements. They require further business-rule verification. The raw dataset has not been modified; investigation and cleaning are deferred to Phase IV.
