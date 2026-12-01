@@ -1,0 +1,99 @@
+SQL> @database/setup/05_verify.sql
+
+CON_NAME                                                                        
+------------------------------                                                  
+CDB$ROOT                                                                        
+
+NAME                                                                            
+--------------------------------------------------------------------------------
+OPEN_MODE  RES                                                                  
+---------- ---                                                                  
+D_20251SEN133_JEAN_RENT_DB                                                      
+READ WRITE NO                                                                   
+                                                                                
+
+
+Session altered.
+
+
+USERNAME                                                                        
+--------------------------------------------------------------------------------
+ACCOUNT_STATUS                   DEFAULT_TABLESPACE                             
+-------------------------------- ------------------------------                 
+TEMPORARY_TABLESPACE                                                            
+------------------------------                                                  
+JEAN_ADMIN                                                                      
+OPEN                             RENT_DATA                                      
+RENT_TEMP                                                                       
+                                                                                
+
+
+GRANTED_ROLE                                                                    
+--------------------------------------------------------------------------------
+DBA                                                                             
+PDB_DBA                                                                         
+
+
+TABLESPACE_NAME                USERNAME    MAX_BYTES                            
+------------------------------ ---------- ----------                            
+RENT_DATA                      JEAN_ADMIN         -1                            
+RENT_IDX                       JEAN_ADMIN         -1                            
+
+
+TABLESPACE_NAME                                                                 
+------------------------------                                                  
+FILE_NAME                                                                       
+--------------------------------------------------------------------------------
+   SIZE_MB AUT MAX_SIZE_MB                                                      
+---------- --- -----------                                                      
+RENT_DATA                                                                       
+C:\ORACLEXE213\ORADATA\XE\D_20251SEN133_JEAN_RENT_DB\RENT_DATA01.DBF            
+       100 YES        1024                                                      
+                                                                                
+RENT_IDX                                                                        
+C:\ORACLEXE213\ORADATA\XE\D_20251SEN133_JEAN_RENT_DB\RENT_IDX01.DBF             
+        50 YES         500                                                      
+
+TABLESPACE_NAME                                                                 
+------------------------------                                                  
+FILE_NAME                                                                       
+--------------------------------------------------------------------------------
+   SIZE_MB AUT MAX_SIZE_MB                                                      
+---------- --- -----------                                                      
+                                                                                
+
+
+TABLESPACE_NAME                                                                 
+------------------------------                                                  
+FILE_NAME                                                                       
+--------------------------------------------------------------------------------
+   SIZE_MB AUT MAX_SIZE_MB                                                      
+---------- --- -----------                                                      
+RENT_TEMP                                                                       
+C:\ORACLEXE213\ORADATA\XE\D_20251SEN133_JEAN_RENT_DB\RENT_TEMP01.DBF            
+        50 YES         500                                                      
+                                                                                
+
+
+Session altered.
+
+
+NAME      OPEN_MODE            LOG_MODE                                         
+--------- -------------------- ------------                                     
+XE        READ WRITE           ARCHIVELOG                                       
+
+
+NAME                                 TYPE        VALUE                          
+------------------------------------ ----------- ------------------------------ 
+db_recovery_file_dest                string      C:\ORACLEXE213\FRA             
+db_recovery_file_dest_size           big integer 5G                             
+
+NAME                                 TYPE        VALUE                          
+------------------------------------ ----------- ------------------------------ 
+db_recovery_file_dest_size           big integer 5G                             
+
+HTTPS_PORT                                                                      
+----------                                                                      
+      5533                                                                      
+
+SQL> SPOOL OFF
