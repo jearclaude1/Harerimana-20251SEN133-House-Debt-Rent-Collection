@@ -1,0 +1,67 @@
+<mxfile host="Electron">
+  <diagram name="House Debt Rent Collection System ERD" id="0">
+    <mxGraphModel dx="1411" dy="923" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;LANDLORDS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; landlord_id&lt;br/&gt;full_name&lt;br/&gt;email&lt;br/&gt;phone" vertex="1">
+          <mxGeometry height="150" width="220" x="40" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;PROPERTIES&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; property_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; landlord_id&lt;br/&gt;address&lt;br/&gt;type&lt;br/&gt;square_footage&lt;br/&gt;year_built" vertex="1">
+          <mxGeometry height="185" width="250" x="330" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;UNITS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; unit_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; property_id&lt;br/&gt;unit_number&lt;br/&gt;bedrooms&lt;br/&gt;bathrooms&lt;br/&gt;rent_price" vertex="1">
+          <mxGeometry height="185" width="230" x="660" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;TENANTS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; tenant_id&lt;br/&gt;full_name&lt;br/&gt;contact&lt;br/&gt;email" vertex="1">
+          <mxGeometry height="145" width="230" x="660" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;TENANCIES&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; tenancy_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; unit_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; tenant_id&lt;br/&gt;start_date&lt;br/&gt;end_date&lt;br/&gt;monthly_rent&lt;br/&gt;due_day" vertex="1">
+          <mxGeometry height="190" width="250" x="330" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;RENT_PAYMENTS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; payment_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; tenancy_id&lt;br/&gt;amount&lt;br/&gt;payment_date&lt;br/&gt;payment_method" vertex="1">
+          <mxGeometry height="170" width="220" x="40" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;PAYMENT_SCHEDULES&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; schedule_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; tenancy_id&lt;br/&gt;due_date&lt;br/&gt;amount_due&lt;br/&gt;status" vertex="1">
+          <mxGeometry height="170" width="250" x="40" y="570" as="geometry" />
+        </mxCell>
+        <mxCell id="9" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;EXTENSION_REQUESTS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; extension_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; tenancy_id&lt;br/&gt;request_date&lt;br/&gt;requested_until&lt;br/&gt;status" vertex="1">
+          <mxGeometry height="170" width="250" x="330" y="570" as="geometry" />
+        </mxCell>
+        <mxCell id="10" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;OVERDUE_NOTICES&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; notice_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; tenancy_id&lt;br/&gt;notice_date&lt;br/&gt;due_amount&lt;br/&gt;status" vertex="1">
+          <mxGeometry height="170" width="230" x="660" y="570" as="geometry" />
+        </mxCell>
+        <mxCell id="11" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#193653;align=left;verticalAlign=top;spacingLeft=8;spacingTop=7;fontSize=11;" value="&lt;b&gt;MAINTENANCE_REQUESTS&lt;/b&gt;&lt;hr/&gt;&lt;b&gt;PK&lt;/b&gt; maintenance_id&lt;br/&gt;&lt;b&gt;FK&lt;/b&gt; unit_id&lt;br/&gt;request_date&lt;br/&gt;description&lt;br/&gt;priority" vertex="1">
+          <mxGeometry height="170" width="250" x="950" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="30" edge="1" parent="1" source="2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="3" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="31" edge="1" parent="1" source="3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="4" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="32" edge="1" parent="1" source="4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="6" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="33" edge="1" parent="1" source="5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="6" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="34" edge="1" parent="1" source="6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="7" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="35" edge="1" parent="1" source="6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="8" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="36" edge="1" parent="1" source="6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="9" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="37" edge="1" parent="1" source="6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="10" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="38" edge="1" parent="1" source="4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#315b7d;strokeWidth=2;endArrow=ERmany;endFill=0;startArrow=ERone;startFill=0;fontSize=10;labelBackgroundColor=#ffffff;" target="11" value="1 : 0..*">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
