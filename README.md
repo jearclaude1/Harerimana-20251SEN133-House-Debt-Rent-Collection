@@ -10,26 +10,26 @@
 | Academic Year | 2026–2027 |
 | Project Area | Business and Entrepreneurship |
 | Project Type | Database-driven Rental Management System |
+| Database | Oracle Database 21c XE |
+| PDB | D_20251SEN133_JEAN_RENT_DB |
 
 ## 2. Project Overview
 
-The House Debt & Rent Collection Management System is a proposed database-driven solution designed to help landlords manage rental properties, tenants, rental agreements, monthly rent payments and outstanding rent balances.
+The House Debt & Rent Collection Management System is an Oracle database solution designed to help landlords and property managers manage rental properties, tenants, rental agreements, monthly rent payments and outstanding rent balances.
 
-The system will support landlords who own individual rental houses, multi-floor apartment buildings or multiple properties in different locations.
+The system supports the management of individual rental houses, multi-unit buildings and multiple properties.
 
-It will provide a centralized way to register properties and tenants, record rental agreements, monitor payment deadlines, track payment histories and manage overdue rent.
+It provides a centralized way to register properties and tenants, record rental agreements, monitor payment deadlines, track payment histories and manage overdue rent.
 
-The system will also support payment extension requests and automated notifications to help landlords manage rent collection more efficiently.
+It also includes database features for payment schedules, extension requests, overdue notices, auditing and access control.
 
 ## 3. Problem Statement
 
 Managing rental properties and collecting monthly rent can become challenging, particularly for landlords who own multiple properties or manage many tenants.
 
-Traditional record-keeping methods, such as notebooks, telephone calls and separate payment records, can make it difficult to monitor payment deadlines, identify overdue tenants, calculate outstanding balances and maintain accurate payment histories.
+Traditional record-keeping methods can make it difficult to monitor payment deadlines, identify overdue tenants, calculate outstanding balances and maintain accurate payment histories.
 
-This project proposes a centralized database solution to improve rental information management, rent payment monitoring and overdue balance tracking.
-
-The actual extent of these problems will be investigated through research and information collected from landlords.
+This project provides a centralized database solution to improve rental information management, rent payment monitoring and overdue balance tracking.
 
 ## 4. Project Objectives
 
@@ -39,22 +39,23 @@ To develop a database-driven system that improves rental property management and
 
 ### Specific Objectives
 
-1. To manage landlords, properties, buildings, floors and rental units.
-2. To register tenants and maintain their rental agreements.
-3. To record and monitor monthly rent payments.
-4. To track upcoming payments, overdue rent and outstanding balances.
-5. To manage tenant payment extension requests.
-6. To generate automated payment reminders and overdue notices.
+1. Manage landlords, properties and rental units.
+2. Register tenants and maintain rental agreements.
+3. Record and monitor monthly rent payments.
+4. Track payment schedules and outstanding balances.
+5. Manage tenant payment extension requests.
+6. Support overdue notices and payment monitoring.
+7. Improve database security, auditing and data integrity.
 
 ## 5. Data Source
 
-**Primary dataset:** Rental Management Dataset
+**Dataset:** Free Rental Management Dataset
 
 Source: https://databasesample.com/datasets/rental-management
 
-Format: JSON
-
-Total records: 900 records distributed across six sections.
+Format: JSON  
+Total records: 900  
+Licence: CC0 1.0 Public Domain
 
 | Dataset section | Records |
 |---|---:|
@@ -66,67 +67,99 @@ Total records: 900 records distributed across six sections.
 | Rent Payments | 300 |
 | **Total** | **900** |
 
-**Dataset characteristics:** The dataset contains synthetic records created for educational and software testing purposes. It is licensed under CC0 1.0 Public Domain.
+The dataset contains synthetic records created for educational and software testing purposes. It is not actual landlord payment data from Kigali.
 
-The dataset will be used for initial database population, development, testing and system demonstrations.
+The dataset was used for database population, development, testing and system demonstrations.
 
-Primary research will also be conducted through an interview with a landlord in Kigali to understand real rental management processes and challenges.
+Primary research through a landlord interview is documented in the project's research records.
 
-Following initial data import, landlords will be able to register new information and manage rental activities through the system.
+## 6. Final Database Structure
 
-## 6. Planned Database Entities
+The implemented relational database contains 11 main tables:
 
-The initial database design will investigate the following entities:
+1. LANDLORDS
+2. PROPERTIES
+3. UNITS
+4. TENANTS
+5. TENANCIES
+6. TENANCY_TENANTS
+7. RENT_PAYMENTS
+8. PAYMENT_SCHEDULES
+9. EXTENSION_REQUESTS
+10. OVERDUE_NOTICES
+11. MAINTENANCE_REQUESTS
 
-- Landlords
-- Properties
-- Floors
-- Rental Units
-- Tenants
-- Rental Agreements
-- Rent Payments
-- Payment Schedules
-- Extension Requests
-- Overdue Notices
-- Maintenance Records
+The database uses primary keys, foreign keys, constraints and indexes to maintain data integrity and relationships.
 
-The final relational structure will be determined during the normalization and logical database design phase.
+## 7. Implemented PL/SQL Features
 
-## 7. Planned PL/SQL Features
+The project includes:
 
-The project will use Oracle PL/SQL to implement business rules and database operations.
-
-Planned features include:
-
-- Stored procedures for registering properties, tenants and rental agreements.
-- Procedures for recording and processing rent payments.
-- Functions for calculating outstanding rent balances and payment status.
-- Cursors for retrieving tenant payment histories and overdue accounts.
-- Packages for organizing related rental management operations.
-- Triggers for enforcing selected database rules and maintaining audit records.
-- Exception handling for invalid transactions and business rule violations.
-- DBMS_SCHEDULER for automated payment monitoring and reminder generation.
+- Stored procedures for rental management operations.
+- Functions for business rules and payment calculations.
+- PL/SQL packages for organizing related operations.
+- Explicit cursors for retrieving rental information.
+- Analytic and window functions.
+- Exception handling and transaction management.
+- Triggers for restricted-day controls and auditing.
+- Audit logging for allowed and denied operations.
+- Database roles and access control.
+- SQL injection protection using bind variables.
 
 ## 8. Innovation
 
 **Selected innovation: Smart Automation**
 
-The system will use Oracle DBMS_SCHEDULER and PL/SQL to automate rent payment monitoring.
+The project will use Oracle DBMS_SCHEDULER and PL/SQL to automate rent payment monitoring.
 
-The planned automation will:
+Planned automation includes:
 
-- Identify upcoming rent payment deadlines.
-- Identify tenants whose payments have become overdue.
-- Generate payment reminders.
-- Track approved payment extensions.
-- Generate overdue notices when applicable.
+- Identifying upcoming payment deadlines.
+- Identifying overdue rent payments.
+- Generating payment reminders.
+- Monitoring approved payment extensions.
+- Supporting overdue notice generation.
 
-An interactive application connected to the Oracle database will allow landlords to view rental information and payment statuses.
+The automation will connect directly to the Oracle database. Its implementation and test evidence will be documented in the `innovation/` directory.
 
-## 9. Repository Structure
+## 9. Security and Performance
 
-The project is organized into research, documentation, data, database implementation, testing, innovation and screenshots directories.
+The project includes database auditing, restricted-day controls, role-based access and SQL injection protection.
 
-## 10. References
+SQL Trace and TKPROF were also used to analyse two database transactions and examine their execution statistics.
 
-Research papers, reports, existing rental management systems, datasets and technical documentation will be documented in `docs/research/research_log.md`.
+## 10. Repository Structure
+
+The repository contains:
+
+- `data/` – Dataset and dataset documentation.
+- `docs/` – Project reports and documentation.
+- `plsql/` – PL/SQL procedures, functions, packages and triggers.
+- `queries/` – SQL verification and audit queries.
+- `screenshots/` – Implementation and testing evidence.
+- `trace/` – SQL Trace and TKPROF reports.
+- `innovation/` – Smart automation implementation and documentation.
+- `docs/pipeline/` – Data pipeline diagram.
+- `docs/presentation/` – Final presentation materials.
+
+## 11. Future Improvements
+
+Possible future improvements include:
+
+- A web-based interface for landlords and property managers.
+- Email and SMS payment notifications.
+- Integration with online payment services.
+- Advanced rental payment analytics.
+- Improved reporting and dashboard features.
+
+## 12. References
+
+Research papers, reports, datasets, existing rental management systems and technical documentation are documented in `docs/research/research_log.md`.
+
+## 13. Project Repository
+
+GitHub: https://github.com/jearclaude1/Harerimana-20251SEN133-House-Debt-Rent-Collection
+
+---
+
+**Project status:** Phases 0–VI completed. Phase VII documentation, innovation and final presentation are in progress.
