@@ -486,9 +486,11 @@ function AuthScreen({
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) ?? "");
+  const hasActivationToken = new URLSearchParams(window.location.search).has("token");
+  const [token, setToken] = useState(() => hasActivationToken ? "" : (localStorage.getItem(TOKEN_KEY) ?? ""));
   const [user, setUser] = useState<User | null>(() => {
     try {
+      if (hasActivationToken) return null;
       const saved = localStorage.getItem(USER_KEY);
       return saved ? JSON.parse(saved) as User : null;
     } catch {
