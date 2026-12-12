@@ -676,4 +676,162 @@ router.post(
   }
 );
 
+
+// POST: Resend a fresh activation link to an existing inactive tenant.
+router.post(
+  "/:tenantId/resend-activation",
+  authenticateToken,
+  authorizeRoles("LANDLORD"),
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const landlordId = authReq.user?.landlordId;
+    const tenantId = positiveInteger(req.params.tenantId);
+
+    if (!landlordId || !tenantId) {
+      res.status(400).json({
+        success: false,
+        message: "A valid landlord account and tenant ID are required.",
+      });
+      return;
+    }
+
+    let connection: oracledb.Connection | null = null;
+
+    try {
+      connection = await getPool().getConnection();
+
+      const tenantResult = await connection.execute(
+        `SELECT T.TENANT_ID, T.FULL_NAME, T.EMAIL
+         FROM TENANTS T
+         JOIN LANDLORD_TENANTS LT ON LT.TENANT_ID = T.TENANT_ID
+         WHERE T.TENANT_ID = :tenantId
+           AND LT.LANDLORD_ID = :landlordId`,
+        { tenantId, landlordId },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+
+      const tenantRows = tenantResult.rows as Array<{
+        TENANT_ID: number;
+        FULL_NAME: string;
+        EMAIL: string | null;
+      }> | undefined;
+      const tenant = tenantRows?.[0];
+
+      if (!tenant) {
+        res.status(404).json({
+          success: false,
+          message: "Tenant not found in your rental portfolio.",
+        });
+        return;
+      }
+
+      if (!tenant.EMAIL || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(tenant.EMAIL)) {
+        res.status(400).json({
+          success: false,
+          message: "This tenant does not have a valid email address. Update the tenant email first.",
+        });
+        return;
+      }
+
+      // Lock the tenant login row before creating another activation token.
+      const userResult = await connection.execute(
+        `SELECT USER_ID, IS_ACTIVE
+         FROM USERS
+         WHERE TENANT_ID = :tenantId
+           AND ROLE = 'TENANT'
+         FOR UPDATE`,
+        { tenantId },
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      );
+
+      const userRows = userResult.rows as Array<{
+        USER_ID: number;
+        IS_ACTIVE: string;
+      }> | undefined;
+      const tenantUser = userRows?.[0];
+
+      if (!tenantUser) {
+        await connection.rollback();
+        res.status(404).json({
+          success: false,
+          message: "This tenant does not have a login account. Register a tenant account first.",
+        });
+        return;
+      }
+
+      if (tenantUser.IS_ACTIVE === "Y") {
+        await connection.rollback();
+        res.status(409).json({
+          success: false,
+          message: "This tenant account is already active. The tenant can sign in.",
+        });
+        return;
+      }
+
+      // Invalidate any previous unused activation links.
+      await connection.execute(
+        `UPDATE TENANT_ACCOUNT_ACTIVATIONS
+         SET USED_AT = SYSTIMESTAMP
+         WHERE USER_ID = :userId
+           AND USED_AT IS NULL`,
+        { userId: tenantUser.USER_ID }
+      );
+
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+
+      await connection.execute(
+        `INSERT INTO TENANT_ACCOUNT_ACTIVATIONS
+           (USER_ID, TOKEN_HASH, EXPIRES_AT)
+         VALUES
+           (:userId, :tokenHash, SYSTIMESTAMP + INTERVAL '24' HOUR)`,
+        { userId: tenantUser.USER_ID, tokenHash }
+      );
+
+      await connection.commit();
+
+      const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\\/$/, "");
+      const activationUrl = `${frontendUrl}/?token=${rawToken}`;
+
+      try {
+        await sendTenantActivationEmail(tenant.EMAIL, tenant.FULL_NAME, activationUrl);
+        res.json({
+          success: true,
+          activationEmailSent: true,
+          message: `A new activation email was sent to ${tenant.EMAIL}. The link expires in 24 hours.`,
+        });
+      } catch (emailError) {
+        console.error("Resent tenant activation email could not be sent:", emailError);
+        res.status(502).json({
+          success: false,
+          activationEmailSent: false,
+          message: "A new activation link was created, but the email could not be sent. Check the backend email service and try again.",
+        });
+      }
+    } catch (error) {
+      if (connection) {
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          console.error("Resend activation rollback error:", rollbackError);
+        }
+      }
+      console.error("Resend tenant activation error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to resend the tenant activation email.",
+      });
+    } finally {
+      if (connection) {
+        try {
+          await connection.close();
+        } catch (closeError) {
+          console.error("Resend activation connection close error:", closeError);
+        }
+      }
+    }
+  }
+);
+
+
 export default router;
