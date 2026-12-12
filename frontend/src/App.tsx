@@ -391,7 +391,9 @@ function AuthScreen({
         <p style={{ ...styles.muted, textAlign: "center", marginBottom: 24 }}>
           {mode === "login"
             ? "Sign in to your property management workspace."
-            : mode === "activate"\n              ? "Create a password to activate your RentFlow tenant account."\n              : "Register your account and wait for administrator approval."}
+            : mode === "activate"
+              ? "Create a password to activate your RentFlow tenant account."
+              : "Register your account and wait for administrator approval."}
         </p>
 
         {message && (
@@ -429,11 +431,13 @@ function AuthScreen({
             </>
           )}
 
+          {mode !== "activate" && (
           <label style={labelStyle}>
             Username
             <input required value={username} onChange={(e) => setUsername(e.target.value)}
               placeholder="Enter username" autoComplete="username" style={fieldStyle} />
           </label>
+          )}
 
           <label style={labelStyle}>
             Password
@@ -443,7 +447,7 @@ function AuthScreen({
               style={fieldStyle} />
           </label>
 
-          {mode === "register" && (
+          {mode !== "login" && (
             <label style={labelStyle}>
               Confirm password
               <input required type="password" value={confirmPassword}
@@ -461,7 +465,8 @@ function AuthScreen({
           </button>
         </form>
 
-        {mode !== "activate" && (\n        <div style={{ textAlign: "center", fontSize: 12, marginTop: 22, color: "#718078" }}>
+        {mode !== "activate" && (
+        <div style={{ textAlign: "center", fontSize: 12, marginTop: 22, color: "#718078" }}>
           {mode === "login" ? "Are you a landlord without an account?" : "Already have an account?"}
           {" "}
           <button onClick={() => {
