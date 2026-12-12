@@ -1,5 +1,8 @@
 
 import { Router } from "express";
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { sendTenantActivationEmail } from "../services/mailer.js";
 import type { Request, Response } from "express";
 import oracledb from "oracledb";
 import { getPool } from "../config/db.js";
@@ -245,10 +248,10 @@ router.post(
     const parsedRent = Number(monthlyRent);
     const parsedDueDay = Number(dueDay);
 
-    if (!cleanName || !cleanContact) {
+    if (!cleanName || !cleanContact || !cleanEmail) {
       res.status(400).json({
         success: false,
-        message: "Tenant full name and contact are required.",
+        message: "Tenant full name, contact and email are required.",
       });
       return;
     }
@@ -355,7 +358,7 @@ router.post(
       return;
     }
 
-    let connection: oracledb.Connection | null = null;
+    let connection: oracledb.Connection | null = null;\n    let activationEmail: { email: string; name: string; url: string } | null = null;
 
     try {
       connection = await getPool().getConnection();
