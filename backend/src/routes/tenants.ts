@@ -98,9 +98,13 @@ router.get(
 
         if (authReq.user?.role === "ADMIN") {
           result = await connection.execute(
-            `SELECT TENANT_ID, FULL_NAME, CONTACT, EMAIL
-             FROM TENANTS
-             ORDER BY TENANT_ID DESC
+            `SELECT T.TENANT_ID, T.FULL_NAME, T.CONTACT, T.EMAIL,
+                    U.IS_ACTIVE AS ACCOUNT_ACTIVE
+             FROM TENANTS T
+             LEFT JOIN USERS U
+               ON U.TENANT_ID = T.TENANT_ID
+              AND U.ROLE = 'TENANT'
+             ORDER BY T.TENANT_ID DESC
              FETCH FIRST 500 ROWS ONLY`,
             [],
             { outFormat: oracledb.OUT_FORMAT_OBJECT }
@@ -111,10 +115,14 @@ router.get(
                 T.TENANT_ID,
                 T.FULL_NAME,
                 T.CONTACT,
-                T.EMAIL
+                T.EMAIL,
+                U.IS_ACTIVE AS ACCOUNT_ACTIVE
              FROM TENANTS T
              JOIN LANDLORD_TENANTS LT
                ON LT.TENANT_ID = T.TENANT_ID
+             LEFT JOIN USERS U
+               ON U.TENANT_ID = T.TENANT_ID
+              AND U.ROLE = 'TENANT'
              WHERE LT.LANDLORD_ID = :landlordId
              ORDER BY T.TENANT_ID DESC
              FETCH FIRST 500 ROWS ONLY`,
@@ -725,7 +733,7 @@ router.post(
         return;
       }
 
-      if (!tenant.EMAIL || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(tenant.EMAIL)) {
+      if (!tenant.EMAIL || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenant.EMAIL)) {
         res.status(400).json({
           success: false,
           message: "This tenant does not have a valid email address. Update the tenant email first.",
@@ -790,7 +798,7 @@ router.post(
 
       await connection.commit();
 
-      const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\\/$/, "");
+      const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
       const activationUrl = `${frontendUrl}/?token=${rawToken}`;
 
       try {
