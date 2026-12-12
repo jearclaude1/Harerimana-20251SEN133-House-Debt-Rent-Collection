@@ -123,7 +123,7 @@ const TOKEN_KEY = "rentflow_token";
 const USER_KEY = "rentflow_user";
 
 const sections = [
-  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, tenantVisible: true },
   { key: "landlords", label: "Landlords", icon: Users, adminOnly: true },
   { key: "properties", label: "Properties", icon: Building2 },
   { key: "units", label: "Units", icon: DoorOpen },
@@ -132,9 +132,9 @@ const sections = [
   { key: "tenancy_tenants", label: "Tenancy Tenants", icon: Link2 },
   { key: "rent_payments", label: "Rent Payments", icon: Wallet },
   { key: "payment_schedules", label: "Payment Schedules", icon: CalendarDays },
-  { key: "extension_requests", label: "Extension Requests", icon: CalendarDays },
+  { key: "extension_requests", label: "Extension Requests", icon: CalendarDays, tenantVisible: true },
   { key: "overdue_notices", label: "Overdue Notices", icon: Bell },
-  { key: "maintenance_requests", label: "Maintenance", icon: Wrench },
+  { key: "maintenance_requests", label: "Maintenance", icon: Wrench, tenantVisible: true },
   { key: "registrations", label: "Landlord Approvals", icon: UserPlus, adminOnly: true },
 ];
 
@@ -658,6 +658,9 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
         loadTable("rent_payments"),
         loadUnpaidSchedules(),
       ]);
+
+      setSelectedScheduleId("");
+      setPaymentMethod("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to record rent payment.");
     } finally {
@@ -786,6 +789,8 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
         loadExtensionOptions(),
         loadTable("extension_requests"),
       ]);
+
+      setSelectedExtensionTenancy("");
     } catch (err) {
       setError(
         err instanceof Error
@@ -839,9 +844,11 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     setLoading(true);
     setError("");
 
-    const keys = isAdmin
-      ? ["landlords", "properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"]
-      : ["properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"];
+    const keys = user?.role === "TENANT"
+      ? ["extension_requests", "maintenance_requests"]
+      : isAdmin
+        ? ["landlords", "properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"]
+        : ["properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"];
 
     try {
       const results = await Promise.all(keys.map(async (key) => {
@@ -855,7 +862,7 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, token]);
+  }, [isAdmin, token, user?.role]);
 
   const loadRegistrations = useCallback(async () => {
     setLoading(true);
@@ -1331,7 +1338,9 @@ const tenantAvailableUnits = useMemo(
   }
 
   const visibleSections = sections.filter(
-    (section) => !section.adminOnly || isAdmin
+    (section) =>
+      (!section.adminOnly || isAdmin) &&
+      (user.role !== "TENANT" || section.tenantVisible)
   );
 
   return (
@@ -1524,15 +1533,22 @@ const tenantAvailableUnits = useMemo(
           <>
             <div className="stat-grid" style={styles.statGrid}>
               {[
-                ...(isAdmin
-                  ? [{ label: "Landlords", key: "landlords", Icon: Users }]
-                  : []),
-                { label: "Properties", key: "properties", Icon: Building2 },
-                { label: "Rental Units", key: "units", Icon: DoorOpen },
-                { label: "Tenants", key: "tenants", Icon: Users },
-                { label: "Tenancies", key: "tenancies", Icon: FileText },
-                { label: "Rent Payments", key: "rent_payments", Icon: Wallet },
-                { label: "Maintenance Requests", key: "maintenance_requests", Icon: Wrench },
+                ...(user.role === "TENANT"
+                  ? [
+                      { label: "Extension Requests", key: "extension_requests", Icon: CalendarDays },
+                      { label: "Maintenance Requests", key: "maintenance_requests", Icon: Wrench },
+                    ]
+                  : [
+                      ...(isAdmin
+                        ? [{ label: "Landlords", key: "landlords", Icon: Users }]
+                        : []),
+                      { label: "Properties", key: "properties", Icon: Building2 },
+                      { label: "Rental Units", key: "units", Icon: DoorOpen },
+                      { label: "Tenants", key: "tenants", Icon: Users },
+                      { label: "Tenancies", key: "tenancies", Icon: FileText },
+                      { label: "Rent Payments", key: "rent_payments", Icon: Wallet },
+                      { label: "Maintenance Requests", key: "maintenance_requests", Icon: Wrench },
+                    ]),
               ].map(({ label, key, Icon }) => {
 
                 return (
