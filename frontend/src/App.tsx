@@ -524,6 +524,7 @@ export default function App() {
   const [requestedUntil, setRequestedUntil] = useState("");
   const [extensionSubmitting, setExtensionSubmitting] = useState(false);
   const [extensionDecisionId, setExtensionDecisionId] = useState<number | null>(null);
+  const [resendingActivationId, setResendingActivationId] = useState<number | null>(null);
  
   const emptyTenantForm: TenantForm = {
   fullName: "",
@@ -1078,6 +1079,30 @@ async function createTenant(event: FormEvent<HTMLFormElement>) {
     setLoading(false);
   }
 }
+
+  async function resendTenantActivation(tenantId: number) {
+    setError("");
+    setActionMessage("");
+    setResendingActivationId(tenantId);
+
+    try {
+      const data = await apiRequest(
+        `/tenants/${tenantId}/resend-activation`,
+        token,
+        { method: "POST" }
+      );
+      setActionMessage(data.message || "A new tenant activation email was sent.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to resend the tenant activation email."
+      );
+    } finally {
+      setResendingActivationId(null);
+      await loadTable("tenants");
+    }
+  }
 
   async function createProperty(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2923,6 +2948,9 @@ const tenantAvailableUnits = useMemo(
                       {columns.map((column) => (
                         <th key={column} style={styles.th}>{formatColumn(column)}</th>
                       ))}
+                      {active === "tenants" && user.role === "LANDLORD" && (
+                        <th style={styles.th}>Account activation</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -2933,6 +2961,42 @@ const tenantAvailableUnits = useMemo(
                             {displayValue(row[column])}
                           </td>
                         ))}
+                        {active === "tenants" && user.role === "LANDLORD" && (
+                          <td style={styles.td}>
+                            {String(row.ACCOUNT_ACTIVE || "N").toUpperCase() === "Y" ? (
+                              <span style={{
+                                display: "inline-block",
+                                padding: "5px 9px",
+                                borderRadius: 20,
+                                background: "#e7f7ed",
+                                color: "#138c43",
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}>
+                                Active
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={resendingActivationId !== null || !Number(row.TENANT_ID)}
+                                onClick={() => void resendTenantActivation(Number(row.TENANT_ID))}
+                                style={{
+                                  border: 0,
+                                  borderRadius: 7,
+                                  padding: "8px 11px",
+                                  background: "#eaf5ef",
+                                  color: "#138c43",
+                                  fontWeight: 700,
+                                  cursor: resendingActivationId !== null ? "wait" : "pointer",
+                                }}
+                              >
+                                {resendingActivationId === Number(row.TENANT_ID)
+                                  ? "Sending..."
+                                  : "Resend activation"}
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
