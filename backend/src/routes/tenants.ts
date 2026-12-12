@@ -358,7 +358,8 @@ router.post(
       return;
     }
 
-    let connection: oracledb.Connection | null = null;\n    let activationEmail: { email: string; name: string; url: string } | null = null;
+    let connection: oracledb.Connection | null = null;
+    let activationEmail: { email: string; name: string; url: string } | null = null;
 
     try {
       connection = await getPool().getConnection();
@@ -548,7 +549,42 @@ router.post(
         { tenancyId, tenantId }
       );
 
-      // 5. Generate monthly payment schedules.
+      // 5. Create an inactive tenant login and a one-time activation token.
+      const username = `tenant${tenantId}`;
+      const temporaryPasswordHash = await bcrypt.hash(
+        crypto.randomBytes(48).toString("hex"),
+        12
+      );
+
+      const userInsert = await db.execute(
+        `INSERT INTO USERS
+           (USERNAME, PASSWORD_HASH, ROLE, LANDLORD_ID, TENANT_ID, IS_ACTIVE)
+         VALUES
+           (:username, :passwordHash, 'TENANT', NULL, :tenantId, 'N')
+         RETURNING USER_ID INTO :userId`,
+        {
+          username,
+          passwordHash: temporaryPasswordHash,
+          tenantId,
+          userId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
+        }
+      );
+
+      const userId = (userInsert.outBinds as { userId?: number[] })?.userId?.[0];
+      if (!userId) throw new Error("Could not create the tenant login account.");
+
+      const rawActivationToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawActivationToken).digest("hex");
+
+      await db.execute(
+        `INSERT INTO TENANT_ACCOUNT_ACTIVATIONS
+           (USER_ID, TOKEN_HASH, EXPIRES_AT)
+         VALUES
+           (:userId, :tokenHash, SYSTIMESTAMP + INTERVAL '24' HOUR)`,
+        { userId, tokenHash }
+      );
+
+      // 6. Generate monthly payment schedules.
       for (const dueDate of dueDates) {
         await db.execute(
           `INSERT INTO PAYMENT_SCHEDULES
@@ -568,12 +604,32 @@ router.post(
         );
       }
 
-      // Commit everything together.
+      // Commit database records before sending the external email.
       await db.commit();
+
+      const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+      activationEmail = {
+        email: cleanEmail,
+        name: cleanName,
+        url: `${frontendUrl}/?token=${rawActivationToken}`,
+      };
+
+      let activationEmailSent = false;
+      try {
+        if (activationEmail) {
+          await sendTenantActivationEmail(activationEmail.email, activationEmail.name, activationEmail.url);
+          activationEmailSent = true;
+        }
+      } catch (emailError) {
+        console.error("Tenant activation email could not be sent:", emailError);
+      }
 
       res.status(201).json({
         success: true,
-        message: "Tenant registered, assigned to the rental unit, and payment schedules generated successfully.",
+        activationEmailSent,
+        message: activationEmailSent
+          ? "Tenant registered, assigned to the rental unit, payment schedules generated, and activation email sent."
+          : "Tenant and rental records were saved, but the activation email could not be sent. Check SMTP settings and resend the activation email.",
         tenantId,
         tenancyId,
         schedulesCreated: dueDates.length,
