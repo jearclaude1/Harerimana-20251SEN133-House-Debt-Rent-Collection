@@ -1458,10 +1458,12 @@ const tenantAvailableUnits = useMemo(
           })}
         </nav>
 
-        <div className="sidebar-database">
-          <div className="database-label"><Database size={14} /> Oracle Database</div>
-          <div className="database-status">{dbStatus}</div>
-        </div>
+        {isAdmin && (
+          <div className="sidebar-database">
+            <div className="database-label"><Database size={14} /> Oracle Database</div>
+            <div className="database-status">{dbStatus}</div>
+          </div>
+        )}
 
         <button onClick={logout} style={{
           ...styles.navButton, color: "#b5473d", marginTop: 15,
@@ -1496,13 +1498,15 @@ const tenantAvailableUnits = useMemo(
               </label>
             )}
 
-            <span className="connection-pill">
-              <CheckCircle2 size={15} />
-              <span>
-                {dbStatus.includes("Connected") || dbStatus.includes("JEAN_ADMIN")
-                  ? "Oracle connected" : dbStatus}
+            {isAdmin && (
+              <span className="connection-pill">
+                <CheckCircle2 size={15} />
+                <span>
+                  {dbStatus.includes("Connected") || dbStatus.includes("JEAN_ADMIN")
+                    ? "Oracle connected" : dbStatus}
+                </span>
               </span>
-            </span>
+            )}
 
             <div className="profile-chip" aria-label="Workspace profile">
               <span className="profile-avatar">
