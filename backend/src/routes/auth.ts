@@ -3,6 +3,7 @@ import { Router, Request, Response } from "express";
 import oracledb from "oracledb";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
 import { getPool } from "../config/db.js";
 
 const router = Router();
@@ -81,6 +82,77 @@ router.post("/register", async (req: Request, res: Response) => {
   }
 });
 
+
+// TENANT ACCOUNT ACTIVATION
+router.post("/activate", async (req: Request, res: Response) => {
+  let connection: oracledb.Connection | undefined;
+
+  try {
+    const { token, password } = req.body ?? {};
+    if (typeof token !== "string" || token.length < 40 ||
+        typeof password !== "string" || password.length < 8) {
+      res.status(400).json({
+        success: false,
+        message: "A valid activation link and password of at least 8 characters are required.",
+      });
+      return;
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const passwordHash = await bcrypt.hash(password, 12);
+    connection = await getPool().getConnection();
+
+    const activationResult = await connection.execute(
+      `SELECT A.ACTIVATION_ID, A.USER_ID
+       FROM TENANT_ACCOUNT_ACTIVATIONS A
+       JOIN USERS U ON U.USER_ID = A.USER_ID
+       WHERE A.TOKEN_HASH = :tokenHash
+         AND A.USED_AT IS NULL
+         AND A.EXPIRES_AT > SYSTIMESTAMP
+         AND U.ROLE = 'TENANT'
+         AND U.IS_ACTIVE = 'N'
+       FOR UPDATE OF A.USED_AT`,
+      { tokenHash },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+
+    const activations = activationResult.rows as Array<{ ACTIVATION_ID: number; USER_ID: number }> | undefined;
+    const activation = activations?.[0];
+
+    if (!activation) {
+      await connection.rollback();
+      res.status(400).json({
+        success: false,
+        message: "This activation link is invalid, expired, or has already been used. Ask your landlord to resend it.",
+      });
+      return;
+    }
+
+    await connection.execute(
+      `UPDATE USERS
+       SET PASSWORD_HASH = :passwordHash, IS_ACTIVE = 'Y'
+       WHERE USER_ID = :userId AND ROLE = 'TENANT'`,
+      { passwordHash, userId: activation.USER_ID }
+    );
+
+    await connection.execute(
+      `UPDATE TENANT_ACCOUNT_ACTIVATIONS
+       SET USED_AT = SYSTIMESTAMP
+       WHERE ACTIVATION_ID = :activationId`,
+      { activationId: activation.ACTIVATION_ID }
+    );
+
+    await connection.commit();
+    res.json({ success: true, message: "Your account is activated. You can now sign in." });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    console.error("Tenant activation error:", error);
+    res.status(500).json({ success: false, message: "Unable to activate the account. Please try again." });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
 // USER LOGIN
 router.post("/login", async (req: Request, res: Response) => {
   let connection: oracledb.Connection | undefined;
@@ -137,7 +209,9 @@ router.post("/login", async (req: Request, res: Response) => {
     if (!user || user.IS_ACTIVE !== "Y") {
       res.status(401).json({
         success: false,
-        message: "Invalid username or password, or account is inactive.",
+        message: user?.ROLE === "TENANT" && user.IS_ACTIVE === "N"
+          ? "Your tenant account is not activated yet. Please open the activation link sent to your email."
+          : "Invalid username or password, or account is inactive.",
       });
       return;
     }
