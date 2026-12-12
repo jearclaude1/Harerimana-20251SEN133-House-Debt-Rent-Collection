@@ -281,7 +281,8 @@ function AuthScreen({
 }: {
   onLogin: (token: string, user: User) => void;
 }) {
-  const activationToken = new URLSearchParams(window.location.search).get("token") || "";\n  const [mode, setMode] = useState<"login" | "register" | "activate">(activationToken ? "activate" : "login");
+  const activationToken = new URLSearchParams(window.location.search).get("token") || "";
+  const [mode, setMode] = useState<"login" | "register" | "activate">(activationToken ? "activate" : "login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -297,9 +298,9 @@ function AuthScreen({
     setError("");
     setMessage("");
 
-    if (mode === "register") {
-      if (password.length < 4) {
-        setError("Password must contain at least 4 characters.");
+    if (mode === "register" || mode === "activate") {
+      if (password.length < (mode === "activate" ? 8 : 4)) {
+        setError(mode === "activate" ? "Password must contain at least 8 characters." : "Password must contain at least 4 characters.");
         return;
       }
 
@@ -312,7 +313,17 @@ function AuthScreen({
     setLoading(true);
 
     try {
-      if (mode === "activate") {\n        const data = await apiRequest("/auth/activate", "", {\n          method: "POST",\n          body: JSON.stringify({ token: activationToken, password }),\n        });\n        setMessage(data.message || "Account activated. You can now sign in.");\n        window.history.replaceState({}, document.title, window.location.pathname);\n        setMode("login");\n        setPassword("");\n        setConfirmPassword("");\n      } else if (mode === "login") {
+      if (mode === "activate") {
+        const data = await apiRequest("/auth/activate", "", {
+          method: "POST",
+          body: JSON.stringify({ token: activationToken, password }),
+        });
+        setMessage(data.message || "Account activated. You can now sign in.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+        setMode("login");
+        setPassword("");
+        setConfirmPassword("");
+      } else if (mode === "login") {
         const data = await apiRequest("/auth/login", "", {
           method: "POST",
           body: JSON.stringify({ username, password }),
@@ -380,7 +391,7 @@ function AuthScreen({
         <p style={{ ...styles.muted, textAlign: "center", marginBottom: 24 }}>
           {mode === "login"
             ? "Sign in to your property management workspace."
-            : "Register your account and wait for administrator approval."}
+            : mode === "activate"\n              ? "Create a password to activate your RentFlow tenant account."\n              : "Register your account and wait for administrator approval."}
         </p>
 
         {message && (
@@ -450,7 +461,7 @@ function AuthScreen({
           </button>
         </form>
 
-        <div style={{ textAlign: "center", fontSize: 12, marginTop: 22, color: "#718078" }}>
+        {mode !== "activate" && (\n        <div style={{ textAlign: "center", fontSize: 12, marginTop: 22, color: "#718078" }}>
           {mode === "login" ? "Are you a landlord without an account?" : "Already have an account?"}
           {" "}
           <button onClick={() => {
@@ -2383,7 +2394,7 @@ const tenantAvailableUnits = useMemo(
 
         <label style={tenantFieldStyle}>
           Email (optional)
-          <input
+          <input required
             type="email"
             maxLength={200}
             value={tenantForm.email}
