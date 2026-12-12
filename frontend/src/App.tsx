@@ -525,6 +525,11 @@ export default function App() {
   const [extensionSubmitting, setExtensionSubmitting] = useState(false);
   const [extensionDecisionId, setExtensionDecisionId] = useState<number | null>(null);
   const [resendingActivationId, setResendingActivationId] = useState<number | null>(null);
+  const [maintenanceUnits, setMaintenanceUnits] = useState<Array<{ UNIT_ID: number; UNIT_NUMBER?: string; ADDRESS?: string }>>([]);
+  const [maintenanceUnitId, setMaintenanceUnitId] = useState("");
+  const [maintenanceDescription, setMaintenanceDescription] = useState("");
+  const [maintenancePriority, setMaintenancePriority] = useState("MEDIUM");
+  const [maintenanceSubmitting, setMaintenanceSubmitting] = useState(false);
  
   const emptyTenantForm: TenantForm = {
   fullName: "",
@@ -623,6 +628,37 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
       setUnpaidSchedulesLoading(false);
     }
   }, [token]);
+
+  const loadMaintenanceUnits = useCallback(async () => {
+    try {
+      const data = await apiRequest("/maintenance_requests/unit-options", token);
+      const options = (data.rows ?? []) as Array<{ UNIT_ID: number; UNIT_NUMBER?: string; ADDRESS?: string }>;
+      setMaintenanceUnits(options);
+      setMaintenanceUnitId((current) => options.some((item) => String(item.UNIT_ID) === current) ? current : options.length ? String(options[0].UNIT_ID) : "");
+    } catch (err) {
+      setMaintenanceUnits([]);
+      setError(err instanceof Error ? err.message : "Unable to load rental units for maintenance.");
+    }
+  }, [token]);
+
+  async function submitMaintenanceRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setActionMessage("");
+    const unitId = Number(maintenanceUnitId);
+    if (!Number.isInteger(unitId) || unitId <= 0) { setError("Select the rental unit that needs maintenance."); return; }
+    if (!maintenanceDescription.trim()) { setError("Describe the maintenance problem."); return; }
+    setMaintenanceSubmitting(true);
+    try {
+      const data = await apiRequest("/maintenance_requests", token, { method: "POST", body: JSON.stringify({ unitId, description: maintenanceDescription.trim(), priority: maintenancePriority }) });
+      setActionMessage(data.message || "Maintenance request submitted successfully.");
+      setMaintenanceDescription("");
+      setMaintenancePriority("MEDIUM");
+      await loadTable("maintenance_requests");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to submit maintenance request.");
+    } finally { setMaintenanceSubmitting(false); }
+  }
 
   async function recordRentPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1193,6 +1229,13 @@ async function createTenant(event: FormEvent<HTMLFormElement>) {
       return () => window.clearTimeout(timer);
     }
   }, [active, token, loadUnpaidSchedules]);
+
+  useEffect(() => {
+    if (active === "maintenance_requests" && token) {
+      const timer = window.setTimeout(() => { void loadMaintenanceUnits(); }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [active, token, loadMaintenanceUnits]);
 
   useEffect(() => {
     if (
@@ -2915,6 +2958,34 @@ const tenantAvailableUnits = useMemo(
                     </div>
                   </form>
                 )}
+              </div>
+            )}
+
+            {active === "maintenance_requests" && (
+              <div style={{ marginBottom: 22 }}>
+                <h2 style={{ margin: "0 0 7px", fontSize: 16, color: "#24352b" }}>Submit a maintenance request</h2>
+                <p style={{ ...styles.muted, lineHeight: 1.6 }}>Describe a repair or maintenance problem in a rental unit. Your request will be saved in the Oracle database and visible to the relevant landlord.</p>
+                <form onSubmit={submitMaintenanceRequest} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, padding: 16, border: "1px solid #e4e9ec", borderRadius: 11, background: "#fbfdfb" }}>
+                  <label style={tenantFieldStyle}>Rental unit *
+                    <select required value={maintenanceUnitId} onChange={(event) => setMaintenanceUnitId(event.target.value)} disabled={maintenanceUnits.length === 0} style={tenantInputStyle}>
+                      <option value="">Select rental unit</option>
+                      {maintenanceUnits.map((unit) => <option key={unit.UNIT_ID} value={unit.UNIT_ID}>#{unit.UNIT_ID} · {unit.ADDRESS || "Property"} · {unit.UNIT_NUMBER || "Unit"}</option>)}
+                    </select>
+                  </label>
+                  <label style={tenantFieldStyle}>Priority *
+                    <select value={maintenancePriority} onChange={(event) => setMaintenancePriority(event.target.value)} style={tenantInputStyle}>
+                      <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+                    </select>
+                  </label>
+                  <label style={{ ...tenantFieldStyle, gridColumn: "1 / -1" }}>Describe the problem *
+                    <textarea required maxLength={500} rows={4} value={maintenanceDescription} onChange={(event) => setMaintenanceDescription(event.target.value)} placeholder="For example: water leaking from the kitchen ceiling..." style={{ ...tenantInputStyle, resize: "vertical" }} />
+                    <span style={styles.muted}>{maintenanceDescription.length}/500 characters</span>
+                  </label>
+                  {maintenanceUnits.length === 0 && <p style={{ ...styles.muted, gridColumn: "1 / -1" }}>No eligible rental units are available for this account.</p>}
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <button type="submit" disabled={maintenanceSubmitting || maintenanceUnits.length === 0} style={{ border: 0, borderRadius: 8, padding: "11px 16px", background: "#159b4c", color: "#fff", fontWeight: 700, cursor: maintenanceSubmitting ? "wait" : "pointer" }}>{maintenanceSubmitting ? "Submitting..." : "Submit Maintenance Request"}</button>
+                  </div>
+                </form>
               </div>
             )}
 
