@@ -281,7 +281,7 @@ function AuthScreen({
 }: {
   onLogin: (token: string, user: User) => void;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const activationToken = new URLSearchParams(window.location.search).get("token") || "";\n  const [mode, setMode] = useState<"login" | "register" | "activate">(activationToken ? "activate" : "login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -312,7 +312,7 @@ function AuthScreen({
     setLoading(true);
 
     try {
-      if (mode === "login") {
+      if (mode === "activate") {\n        const data = await apiRequest("/auth/activate", "", {\n          method: "POST",\n          body: JSON.stringify({ token: activationToken, password }),\n        });\n        setMessage(data.message || "Account activated. You can now sign in.");\n        window.history.replaceState({}, document.title, window.location.pathname);\n        setMode("login");\n        setPassword("");\n        setConfirmPassword("");\n      } else if (mode === "login") {
         const data = await apiRequest("/auth/login", "", {
           method: "POST",
           body: JSON.stringify({ username, password }),
@@ -375,7 +375,7 @@ function AuthScreen({
         </div>
 
         <h1 style={{ fontSize: 23, color: "#1b3026", textAlign: "center", margin: "8px 0" }}>
-          {mode === "login" ? "Welcome back" : "Create landlord account"}
+          {mode === "login" ? "Welcome back" : mode === "activate" ? "Activate tenant account" : "Create landlord account"}
         </h1>
         <p style={{ ...styles.muted, textAlign: "center", marginBottom: 24 }}>
           {mode === "login"
@@ -428,7 +428,7 @@ function AuthScreen({
             Password
             <input required type="password" value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password" autoComplete={mode === "login" ? "current-password" : "new-password"}
+              placeholder={mode === "activate" ? "Create password (minimum 8 characters)" : "Enter password"} autoComplete={mode === "login" ? "current-password" : "new-password"}
               style={fieldStyle} />
           </label>
 
@@ -446,7 +446,7 @@ function AuthScreen({
             background: "#159b4c", color: "#fff", fontWeight: 700,
             cursor: loading ? "wait" : "pointer", marginTop: 5,
           }}>
-            {loading ? "Please wait..." : mode === "login" ? "Sign in" : "Submit registration"}
+            {loading ? "Please wait..." : mode === "login" ? "Sign in" : mode === "activate" ? "Activate account" : "Submit registration"}
           </button>
         </form>
 
