@@ -86,6 +86,26 @@ type PaymentScheduleOption = {
   IS_OVERDUE?: number;
 };
 
+type ExtensionRequest = {
+  EXTENSION_ID: number;
+  TENANCY_ID: number;
+  REQUEST_DATE: string;
+  REQUESTED_UNTIL: string;
+  CURRENT_END_DATE?: string;
+  STATUS: string;
+  TENANT_NAME?: string;
+  PROPERTY_ADDRESS?: string;
+  UNIT_NUMBER?: string;
+};
+
+type ExtensionTenancyOption = {
+  TENANCY_ID: number;
+  CURRENT_END_DATE: string;
+  MONTHLY_RENT: number;
+  PROPERTY_ADDRESS?: string;
+  UNIT_NUMBER?: string;
+};
+
 type ApiResponse = {
   success: boolean;
   count?: number;
@@ -480,6 +500,11 @@ export default function App() {
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [noticeType, setNoticeType] = useState("PAYMENT_REMINDER");
   const [noticeSubmittingId, setNoticeSubmittingId] = useState<number | null>(null);
+  const [extensionOptions, setExtensionOptions] = useState<ExtensionTenancyOption[]>([]);
+  const [selectedExtensionTenancy, setSelectedExtensionTenancy] = useState("");
+  const [requestedUntil, setRequestedUntil] = useState("");
+  const [extensionSubmitting, setExtensionSubmitting] = useState(false);
+  const [extensionDecisionId, setExtensionDecisionId] = useState<number | null>(null);
  
   const emptyTenantForm: TenantForm = {
   fullName: "",
@@ -657,6 +682,139 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     setNoticeSubmittingId(null);
   }
 }
+
+  const loadExtensionOptions = useCallback(async () => {
+    if (user?.role !== "TENANT") return;
+
+    try {
+      const data = await apiRequest(
+        "/extension_requests/eligible-tenancies",
+        token
+      );
+
+      const options = (data.rows ?? []) as ExtensionTenancyOption[];
+      setExtensionOptions(options);
+
+      setSelectedExtensionTenancy((current) =>
+        options.some((item) => String(item.TENANCY_ID) === current)
+          ? current
+          : options.length > 0
+            ? String(options[0].TENANCY_ID)
+            : ""
+      );
+    } catch (err) {
+      setExtensionOptions([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load eligible rental agreements."
+      );
+    }
+  }, [token, user?.role]);
+
+  async function submitExtensionRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setActionMessage("");
+
+    const tenancyId = Number(selectedExtensionTenancy);
+
+    if (!Number.isInteger(tenancyId) || tenancyId <= 0) {
+      setError("Select a rental agreement.");
+      return;
+    }
+
+    if (!requestedUntil) {
+      setError("Select your requested new lease end date.");
+      return;
+    }
+
+    const selected = extensionOptions.find(
+      (item) => item.TENANCY_ID === tenancyId
+    );
+
+    if (!selected) {
+      setError("The selected rental agreement is unavailable.");
+      return;
+    }
+
+    const currentEndDate = String(selected.CURRENT_END_DATE).slice(0, 10);
+
+    if (requestedUntil <= currentEndDate) {
+      setError("The requested date must be after your current lease end date.");
+      return;
+    }
+
+    setExtensionSubmitting(true);
+
+    try {
+      const data = await apiRequest("/extension_requests", token, {
+        method: "POST",
+        body: JSON.stringify({
+          tenancyId,
+          requestedUntil,
+        }),
+      });
+
+      setActionMessage(
+        data.message || "Your lease extension request was submitted."
+      );
+
+      setRequestedUntil("");
+
+      await Promise.all([
+        loadExtensionOptions(),
+        loadTable("extension_requests"),
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit the lease extension request."
+      );
+    } finally {
+      setExtensionSubmitting(false);
+    }
+  }
+
+  async function reviewExtensionRequest(
+    extensionId: number,
+    decision: "APPROVED" | "REJECTED"
+  ) {
+    setError("");
+    setActionMessage("");
+    setExtensionDecisionId(extensionId);
+
+    try {
+      const data = await apiRequest(
+        `/extension_requests/${extensionId}/decision`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ decision }),
+        }
+      );
+
+      setActionMessage(
+        data.message ||
+          `Lease extension request ${decision.toLowerCase()} successfully.`
+      );
+
+      await Promise.all([
+        loadTable("extension_requests"),
+        loadTable("tenancies"),
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to process the lease extension decision."
+      );
+    } finally {
+      setExtensionDecisionId(null);
+    }
+  }
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -727,7 +885,7 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     }
   }
 
-  async function loadPropertyOptions() {
+  const loadPropertyOptions = useCallback(async () => {
     setPropertiesLoading(true);
     try {
       const data = await apiRequest("/properties", token);
@@ -746,7 +904,7 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     } finally {
       setPropertiesLoading(false);
     }
-  }async function loadTenantAssignmentOptions() {
+  }, [token]);async function loadTenantAssignmentOptions() {
   setTenantOptionsLoading(true);
   setError("");
 
@@ -967,12 +1125,37 @@ async function createTenant(event: FormEvent<HTMLFormElement>) {
 
   useEffect(() => {
     if (active === "units" && token) {
-      void loadPropertyOptions();
+      const timer = window.setTimeout(() => {
+        void loadPropertyOptions();
+      }, 0);
+
+      return () => window.clearTimeout(timer);
     }
+  }, [active, token, loadPropertyOptions]);
+
+  useEffect(() => {
     if (active === "rent_payments" && token) {
-      void loadUnpaidSchedules();
+      const timer = window.setTimeout(() => {
+        void loadUnpaidSchedules();
+      }, 0);
+
+      return () => window.clearTimeout(timer);
     }
   }, [active, token, loadUnpaidSchedules]);
+
+  useEffect(() => {
+    if (
+      active === "extension_requests" &&
+      token &&
+      user?.role === "TENANT"
+    ) {
+      const timer = window.setTimeout(() => {
+        void loadExtensionOptions();
+      }, 0);
+
+      return () => window.clearTimeout(timer);
+    }
+  }, [active, token, user?.role, loadExtensionOptions]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -1348,29 +1531,353 @@ const tenantAvailableUnits = useMemo(
               Authenticated database access is active.
             </div>
           </>
-        ) : active === "registrations" && isAdmin ? (
-          <section className="records-panel" style={styles.card}>
-            <div className="records-panel-heading">
-              <div>
-                <h2>Pending landlord registrations</h2>
-                <p>
-                  {loading ? "Loading requests..." : `${registrations.length} pending requests`}
-                </p>
+        ) : (
+          (active === "registrations" && isAdmin) ||
+          active === "extension_requests"
+        ) ? (
+          <section
+            className="records-panel"
+            style={
+              active === "extension_requests"
+                ? { ...styles.card, border: 0, padding: 0, boxShadow: "none" }
+                : styles.card
+            }
+          >
+            {active === "registrations" && (
+              <div className="records-panel-heading">
+                <div>
+                  <h2>Pending landlord registrations</h2>
+                  <p>
+                    {loading ? "Loading requests..." : `${registrations.length} pending requests`}
+                  </p>
+                </div>
+                <span className="api-pill"><ShieldCheck size={13} /> Admin review</span>
               </div>
-              <span className="api-pill"><ShieldCheck size={13} /> Admin review</span>
-            </div>
+            )}
 
-            {loading ? (
+            {loading && active !== "extension_requests" ? (
               <div style={{ padding: 40, textAlign: "center" }}>
                 <Loader2 size={24} className="spin" />
                 <p style={styles.muted}>Loading registration requests...</p>
               </div>
-            ) : registrations.length === 0 ? (
+            ) : registrations.length === 0 && active !== "extension_requests" ? (
               <div style={{ padding: 40, textAlign: "center" }}>
                 <CheckCircle2 size={25} color="#16845d" />
                 <p style={{ fontWeight: 700 }}>No pending registrations</p>
                 <p style={styles.muted}>New landlord registration requests will appear here.</p>
               </div>
+            ) : active === "extension_requests" ? (
+              <section className="records-panel" style={styles.card}>
+                {user.role === "TENANT" && (
+                  <div style={{ marginBottom: 24 }}>
+                    <h2 style={{ margin: "0 0 8px", fontSize: 16, color: "#24352b" }}>
+                      Request a lease extension
+                    </h2>
+
+                    <p style={{ ...styles.muted, lineHeight: 1.6 }}>
+                      Request permission to remain in your rental unit beyond your
+                      current lease end date. Your landlord must approve the request.
+                    </p>
+
+                    <form
+                      onSubmit={submitExtensionRequest}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                        gap: 12,
+                        padding: 16,
+                        border: "1px solid #e4e9ec",
+                        borderRadius: 11,
+                        background: "#fbfdfb",
+                      }}
+                    >
+                      <label style={tenantFieldStyle}>
+                        Rental agreement *
+                        <select
+                          required
+                          value={selectedExtensionTenancy}
+                          disabled={extensionOptions.length === 0}
+                          onChange={(event) => {
+                            setSelectedExtensionTenancy(event.target.value);
+                            setRequestedUntil("");
+                          }}
+                          style={tenantInputStyle}
+                        >
+                          <option value="">Select rental agreement</option>
+
+                          {extensionOptions.map((item) => (
+                            <option
+                              key={item.TENANCY_ID}
+                              value={item.TENANCY_ID}
+                            >
+                              Agreement #{item.TENANCY_ID}
+                              {" · "}
+                              {item.PROPERTY_ADDRESS || "Property"}
+                              {" · "}
+                              {item.UNIT_NUMBER || "Unit"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={tenantFieldStyle}>
+                        Requested new lease end date *
+                        <input
+                          required
+                          type="date"
+                          min={(() => {
+                            const selected = extensionOptions.find(
+                              (item) =>
+                                String(item.TENANCY_ID) === selectedExtensionTenancy
+                            );
+
+                            if (!selected) return undefined;
+
+                            const date = new Date(
+                              `${String(selected.CURRENT_END_DATE).slice(0, 10)}T00:00:00`
+                            );
+
+                            date.setDate(date.getDate() + 1);
+
+                            const year = date.getFullYear();
+                            const month = String(date.getMonth() + 1).padStart(2, "0");
+                            const day = String(date.getDate()).padStart(2, "0");
+
+                            return `${year}-${month}-${day}`;
+                          })()}
+                          value={requestedUntil}
+                          onChange={(event) => setRequestedUntil(event.target.value)}
+                          style={tenantInputStyle}
+                        />
+                      </label>
+
+                      {(() => {
+                        const selected = extensionOptions.find(
+                          (item) =>
+                            String(item.TENANCY_ID) === selectedExtensionTenancy
+                        );
+
+                        if (!selected) return null;
+
+                        return (
+                          <div
+                            style={{
+                              gridColumn: "1 / -1",
+                              padding: 13,
+                              background: "#fff",
+                              border: "1px solid #e8eeea",
+                              borderRadius: 9,
+                            }}
+                          >
+                            <div style={styles.statLabel}>Current lease end date</div>
+                            <strong style={{ display: "block", marginTop: 5 }}>
+                              {String(selected.CURRENT_END_DATE).slice(0, 10)}
+                            </strong>
+
+                            <div style={{ ...styles.statLabel, marginTop: 12 }}>
+                              Monthly rent
+                            </div>
+                            <strong style={{ display: "block", marginTop: 5 }}>
+                              {Number(selected.MONTHLY_RENT).toLocaleString()} RWF
+                            </strong>
+                          </div>
+                        );
+                      })()}
+
+                      {extensionOptions.length === 0 && (
+                        <p style={{ ...styles.muted, gridColumn: "1 / -1" }}>
+                          No eligible fixed-term rental agreements are available for
+                          an extension request.
+                        </p>
+                      )}
+
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <button
+                          type="submit"
+                          disabled={extensionSubmitting || extensionOptions.length === 0}
+                          style={{
+                            border: 0,
+                            borderRadius: 8,
+                            padding: "11px 16px",
+                            background: "#159b4c",
+                            color: "#fff",
+                            fontWeight: 700,
+                            cursor: extensionSubmitting ? "wait" : "pointer",
+                          }}
+                        >
+                          {extensionSubmitting
+                            ? "Submitting request..."
+                            : "Submit Extension Request"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                <div className="records-panel-heading">
+                  <div>
+                    <h2>
+                      {user.role === "LANDLORD"
+                        ? "Tenant extension requests"
+                        : "Extension request history"}
+                    </h2>
+                    <p>
+                      {loading
+                        ? "Loading requests..."
+                        : `${filteredRows.length} requests found`}
+                    </p>
+                  </div>
+
+                  <span className="api-pill">
+                    <CheckCircle2 size={13} /> Oracle API
+                  </span>
+                </div>
+
+                {loading ? (
+                  <div style={{ padding: 40, textAlign: "center" }}>
+                    <Loader2 size={24} className="spin" />
+                    <p style={styles.muted}>Loading extension requests...</p>
+                  </div>
+                ) : filteredRows.length === 0 ? (
+                  <div style={{ padding: 40, textAlign: "center" }}>
+                    <CalendarDays size={27} color="#a2afa7" />
+                    <p style={{ fontWeight: 700 }}>No extension requests found</p>
+                    <p style={styles.muted}>
+                      Submitted lease extension requests will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="record-table-wrap" style={styles.tableWrap}>
+                    <table style={styles.table}>
+                      <thead>
+                        <tr>
+                          {[
+                            "Request ID",
+                            "Tenant",
+                            "Property",
+                            "Unit",
+                            "Current End Date",
+                            "Requested Until",
+                            "Status",
+                            ...(user.role === "LANDLORD" ? ["Actions"] : []),
+                          ].map((heading) => (
+                            <th key={heading} style={styles.th}>
+                              {heading}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {filteredRows.map((row, index) => {
+                          const request = row as ExtensionRequest;
+                          const extensionId = Number(request.EXTENSION_ID);
+                          const status = String(request.STATUS || "").toUpperCase();
+                          const isPending = status === "PENDING";
+
+                          return (
+                            <tr key={extensionId || index}>
+                              <td style={styles.td}>#{extensionId}</td>
+                              <td style={styles.td}>
+                                {displayValue(request.TENANT_NAME)}
+                              </td>
+                              <td style={styles.td}>
+                                {displayValue(request.PROPERTY_ADDRESS)}
+                              </td>
+                              <td style={styles.td}>
+                                {displayValue(request.UNIT_NUMBER)}
+                              </td>
+                              <td style={styles.td}>
+                                {displayValue(request.CURRENT_END_DATE)}
+                              </td>
+                              <td style={styles.td}>
+                                {displayValue(request.REQUESTED_UNTIL)}
+                              </td>
+                              <td style={styles.td}>
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    padding: "5px 9px",
+                                    borderRadius: 20,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    background:
+                                      status === "APPROVED"
+                                        ? "#e7f7ed"
+                                        : status === "REJECTED"
+                                          ? "#fff0ef"
+                                          : "#fff7e8",
+                                    color:
+                                      status === "APPROVED"
+                                        ? "#138c43"
+                                        : status === "REJECTED"
+                                          ? "#b5473d"
+                                          : "#a66b16",
+                                  }}
+                                >
+                                  {status}
+                                </span>
+                              </td>
+
+                              {user.role === "LANDLORD" && (
+                                <td style={styles.td}>
+                                  {isPending ? (
+                                    <div style={{ display: "flex", gap: 7 }}>
+                                      <button
+                                        disabled={extensionDecisionId === extensionId}
+                                        onClick={() =>
+                                          void reviewExtensionRequest(
+                                            extensionId,
+                                            "APPROVED"
+                                          )
+                                        }
+                                        style={{
+                                          border: 0,
+                                          borderRadius: 7,
+                                          padding: "8px 10px",
+                                          background: "#e7f7ed",
+                                          color: "#138c43",
+                                          fontWeight: 700,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        <Check size={13} /> Approve
+                                      </button>
+
+                                      <button
+                                        disabled={extensionDecisionId === extensionId}
+                                        onClick={() =>
+                                          void reviewExtensionRequest(
+                                            extensionId,
+                                            "REJECTED"
+                                          )
+                                        }
+                                        style={{
+                                          border: 0,
+                                          borderRadius: 7,
+                                          padding: "8px 10px",
+                                          background: "#fff0ef",
+                                          color: "#b5473d",
+                                          fontWeight: 700,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        <XCircle size={13} /> Reject
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span style={styles.muted}>Reviewed</span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             ) : (
               <div className="record-table-wrap" style={styles.tableWrap}>
                 <table style={styles.table}>
