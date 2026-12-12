@@ -2400,7 +2400,7 @@ const tenantAvailableUnits = useMemo(
         </label>
 
         <label style={tenantFieldStyle}>
-          Email (optional)
+          Email *
           <input required
             type="email"
             maxLength={200}
