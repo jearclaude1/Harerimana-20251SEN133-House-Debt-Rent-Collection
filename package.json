@@ -1,0 +1,5 @@
+{
+  "devDependencies": {
+    "@types/oracledb": "^26.0.1"
+  }
+}
