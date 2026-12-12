@@ -480,6 +480,7 @@ function AuthScreen({
             {mode === "login" ? "Register here" : "Sign in"}
           </button>
         </div>
+        )}
       </div>
     </div>
   );
