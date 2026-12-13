@@ -248,6 +248,17 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
+function dateOnlyTimestamp(value: unknown): number | null {
+  const dateText = value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : typeof value === "string"
+      ? value.slice(0, 10)
+      : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) return null;
+  const timestamp = Date.parse(`${dateText}T00:00:00Z`);
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
 function formatColumn(column: string): string {
   return column.replaceAll("_", " ").toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -503,6 +514,8 @@ export default function App() {
   const [active, setActive] = useState("dashboard");
   const [rows, setRows] = useState<RowData[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [tenantSchedules, setTenantSchedules] = useState<RowData[]>([]);
+  const [dashboardRecords, setDashboardRecords] = useState<Record<string, RowData[]>>({});
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -573,6 +586,8 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     localStorage.setItem(USER_KEY, JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
+    setTenantSchedules([]);
+    setDashboardRecords({});
     setActive("dashboard");
   }
 
@@ -583,6 +598,8 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     setUser(null);
     setRows([]);
     setCounts({});
+    setTenantSchedules([]);
+    setDashboardRecords({});
     setActive("dashboard");
     setError("");
   }
@@ -877,29 +894,41 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
     }
   }
 
+  const userRole = user?.role;
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError("");
 
-    const keys = user?.role === "TENANT"
-      ? ["extension_requests", "maintenance_requests"]
+    const keys = userRole === "TENANT"
+      ? ["extension_requests", "maintenance_requests", "payment_schedules"]
       : isAdmin
-        ? ["landlords", "properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"]
-        : ["properties", "units", "tenants", "tenancies", "rent_payments", "maintenance_requests"];
+        ? ["landlords", "properties", "units", "tenants", "tenancies", "rent_payments", "payment_schedules", "maintenance_requests"]
+        : ["properties", "units", "tenants", "tenancies", "rent_payments", "payment_schedules", "maintenance_requests"];
 
     try {
-      const results = await Promise.all(keys.map(async (key) => {
+      const responses = await Promise.all(keys.map(async (key) => {
         const data = await apiRequest(`/${key}`, token);
-        return [key, data.count ?? data.rows?.length ?? 0] as const;
+        return [key, data] as const;
       }));
 
-      setCounts(Object.fromEntries(results));
+      setCounts(Object.fromEntries(responses.map(([key, data]) => [
+        key,
+        data.count ?? data.rows?.length ?? 0,
+      ])));
+      setDashboardRecords(Object.fromEntries(responses.map(([key, data]) => [
+        key,
+        data.rows ?? [],
+      ])));
+      if (userRole === "TENANT") {
+        const schedules = responses.find(([key]) => key === "payment_schedules")?.[1];
+        setTenantSchedules(schedules?.rows ?? []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load dashboard data.");
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, token, user?.role]);
+  }, [isAdmin, token, userRole]);
 
   const loadRegistrations = useCallback(async () => {
     setLoading(true);
@@ -1296,6 +1325,121 @@ async function createTenant(event: FormEvent<HTMLFormElement>) {
     );
   }, [rows, search]);
 
+  const tenantRentBreakdown = useMemo(() => {
+    const paid = tenantSchedules.filter((schedule) =>
+      String(schedule.STATUS ?? "").trim().toUpperCase() === "PAID"
+    ).length;
+    const overdue = tenantSchedules.filter((schedule) => {
+      const status = String(schedule.STATUS ?? "").trim().toUpperCase();
+      return status !== "PAID" &&
+        (status === "OVERDUE" || schedule.IS_OVERDUE === 1 || schedule.IS_OVERDUE === "1");
+    }).length;
+
+    return {
+      paid,
+      overdue,
+      open: tenantSchedules.length - paid - overdue,
+      total: tenantSchedules.length,
+    };
+  }, [tenantSchedules]);
+
+  const portfolioInsights = useMemo(() => {
+    const units = dashboardRecords.units ?? [];
+    const tenancies = dashboardRecords.tenancies ?? [];
+    const schedules = dashboardRecords.payment_schedules ?? [];
+    const payments = dashboardRecords.rent_payments ?? [];
+    const maintenance = dashboardRecords.maintenance_requests ?? [];
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const nextThirtyDays = today + 30 * 24 * 60 * 60 * 1000;
+
+    const activeTenancies = tenancies.filter((tenancy) => {
+      const start = dateOnlyTimestamp(tenancy.START_DATE);
+      const end = dateOnlyTimestamp(tenancy.END_DATE);
+      return start !== null && start <= today && (end === null || end >= today);
+    });
+    const occupiedUnitIds = new Set(activeTenancies.map((tenancy) => String(tenancy.UNIT_ID)));
+    const occupiedUnits = units.filter((unit) => occupiedUnitIds.has(String(unit.UNIT_ID))).length;
+    const paidSchedules = schedules.filter((schedule) =>
+      String(schedule.STATUS ?? "").trim().toUpperCase() === "PAID"
+    );
+    const overdueSchedules = schedules.filter((schedule) => {
+      const status = String(schedule.STATUS ?? "").trim().toUpperCase();
+      return status !== "PAID" &&
+        (status === "OVERDUE" || Number(schedule.IS_OVERDUE) === 1);
+    });
+    const expiringLeases = activeTenancies.filter((tenancy) => {
+      const end = dateOnlyTimestamp(tenancy.END_DATE);
+      return end !== null && end >= today && end <= nextThirtyDays;
+    }).length;
+    const highPriorityMaintenance = maintenance.filter((request) =>
+      ["HIGH", "URGENT"].includes(String(request.PRIORITY ?? "").trim().toUpperCase())
+    ).length;
+
+    const monthTotals = new Map<string, number>();
+    for (let offset = 5; offset >= 0; offset -= 1) {
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+      monthTotals.set(month.toISOString().slice(0, 7), 0);
+    }
+    payments.forEach((payment) => {
+      const timestamp = dateOnlyTimestamp(payment.PAYMENT_DATE);
+      if (timestamp === null) return;
+      const monthKey = new Date(timestamp).toISOString().slice(0, 7);
+      if (!monthTotals.has(monthKey)) return;
+      const amount = Number(payment.AMOUNT ?? 0);
+      if (Number.isFinite(amount)) {
+        monthTotals.set(monthKey, (monthTotals.get(monthKey) ?? 0) + amount);
+      }
+    });
+    const recentCollections = Array.from(monthTotals, ([key, amount]) => ({
+      key,
+      amount,
+      label: new Date(`${key}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "short" }),
+    }));
+
+    return {
+      occupiedUnits,
+      vacantUnits: Math.max(0, units.length - occupiedUnits),
+      occupancyRate: units.length ? Math.round((occupiedUnits / units.length) * 100) : null,
+      paidSchedules: paidSchedules.length,
+      openSchedules: Math.max(0, schedules.length - paidSchedules.length - overdueSchedules.length),
+      overdueSchedules: overdueSchedules.length,
+      overdueAmount: overdueSchedules.reduce((total, schedule) => {
+        const amount = Number(schedule.AMOUNT_DUE ?? 0);
+        return total + (Number.isFinite(amount) ? amount : 0);
+      }, 0),
+      scheduleCount: schedules.length,
+      expiringLeases,
+      highPriorityMaintenance,
+      recentCollections,
+      largestMonthlyCollection: Math.max(1, ...recentCollections.map(({ amount }) => amount)),
+      currentMonthCollection: recentCollections[recentCollections.length - 1]?.amount ?? 0,
+    };
+  }, [dashboardRecords]);
+  const portfolioAlerts = useMemo(() => [
+    {
+      title: "Overdue rent",
+      detail: `${portfolioInsights.overdueAmount.toLocaleString()} RWF outstanding`,
+      count: portfolioInsights.overdueSchedules,
+      section: "payment_schedules",
+      Icon: Wallet,
+    },
+    {
+      title: "High-priority maintenance",
+      detail: "Requests marked high or urgent",
+      count: portfolioInsights.highPriorityMaintenance,
+      section: "maintenance_requests",
+      Icon: Wrench,
+    },
+    {
+      title: "Leases ending in 30 days",
+      detail: "Review renewals before they expire",
+      count: portfolioInsights.expiringLeases,
+      section: "tenancies",
+      Icon: CalendarDays,
+    },
+  ].filter((item) => item.count > 0), [portfolioInsights]);
+
   const columns = useMemo(
     () => rows.length ? Object.keys(rows[0]) : [],
     [rows]
@@ -1620,24 +1764,237 @@ const tenantAvailableUnits = useMemo(
               })}
             </div>
 
-            <div className="dashboard-note" style={{ ...styles.card, marginBottom: 18 }}>
-              <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
-                Database-connected workspace
-              </h3>
-              <p style={{ ...styles.muted, lineHeight: 1.7, margin: 0 }}>
-                Choose a section from the left menu to view its records.
-                Tables are displayed dynamically using their Oracle column names.
-                Dashboard counts are fetched from the database.
-              </p>
-            </div>
+            {user.role === "TENANT" ? (
+              <section className="tenant-dashboard">
+                <div className="tenant-rent-panel" style={styles.card}>
+                  <div className="tenant-insight-heading">
+                    <div>
+                      <span className="tenant-insight-kicker">RENT SNAPSHOT</span>
+                      <h2>Your rent rhythm</h2>
+                      <p>See how your scheduled rent is progressing.</p>
+                    </div>
+                    <div className="tenant-paid-total">
+                      <strong>{tenantRentBreakdown.paid}<span>/{tenantRentBreakdown.total}</span></strong>
+                      <small>marked paid</small>
+                    </div>
+                  </div>
 
-            <div className="database-note" style={{
-              ...styles.card, display: "flex", alignItems: "center",
-              gap: 10, color: "#617168",
-            }}>
-              <CheckCircle2 size={18} color="#16845d" />
-              Authenticated database access is active.
-            </div>
+                  {tenantRentBreakdown.total > 0 ? (
+                    <div className="tenant-rent-chart" aria-label="Rent schedule status chart">
+                      {[
+                        { label: "Paid", value: tenantRentBreakdown.paid, color: "paid" },
+                        { label: "Open", value: tenantRentBreakdown.open, color: "open" },
+                        { label: "Overdue", value: tenantRentBreakdown.overdue, color: "late" },
+                      ].map((item) => (
+                        <div className="tenant-chart-row" key={item.label}>
+                          <div className="tenant-chart-label">
+                            <span className={`tenant-chart-dot ${item.color}`} />
+                            <span>{item.label}</span>
+                            <strong>{item.value}</strong>
+                          </div>
+                          <div
+                            className="tenant-chart-track"
+                            role="img"
+                            aria-label={`${item.label}: ${item.value} of ${tenantRentBreakdown.total} schedules`}
+                          >
+                            <span
+                              className={`tenant-chart-bar ${item.color}`}
+                              style={{ width: `${(item.value / tenantRentBreakdown.total) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="tenant-chart-empty">
+                      No rent schedules are linked to your account yet.
+                    </div>
+                  )}
+                  <p className="tenant-insight-foot">
+                    Status is based on your rent schedules in the database.
+                  </p>
+                </div>
+
+                <div className="tenant-activity-panel" style={styles.card}>
+                  <span className="tenant-insight-kicker">YOUR ACTIVITY</span>
+                  <h2>Requests you have made</h2>
+                  <div className="tenant-activity-list">
+                    <div>
+                      <span className="tenant-activity-icon extension"><CalendarDays size={17} /></span>
+                      <span><strong>Lease extensions</strong><small>Requests submitted</small></span>
+                      <b>{counts.extension_requests ?? "—"}</b>
+                    </div>
+                    <div>
+                      <span className="tenant-activity-icon maintenance"><Wrench size={17} /></span>
+                      <span><strong>Maintenance</strong><small>Requests submitted</small></span>
+                      <b>{counts.maintenance_requests ?? "—"}</b>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="portfolio-dashboard">
+                <div className="portfolio-dashboard-heading">
+                  <div>
+                    <span className="tenant-insight-kicker">PROPERTY OPERATIONS</span>
+                  </div>
+                  <span className={`portfolio-health-pill ${
+                    portfolioInsights.overdueSchedules + portfolioInsights.highPriorityMaintenance +
+                    portfolioInsights.expiringLeases > 0 ? "attention" : "clear"
+                  }`}>
+                    {loading
+                      ? "Updating insights"
+                      : portfolioInsights.overdueSchedules + portfolioInsights.highPriorityMaintenance +
+                          portfolioInsights.expiringLeases > 0
+                        ? "Attention needed"
+                        : "No urgent alerts"}
+                  </span>
+                </div>
+
+                <div className="portfolio-kpi-grid">
+                  <article className="portfolio-kpi-card">
+                    <span>OCCUPANCY</span>
+                    <strong>{portfolioInsights.occupancyRate === null ? "—" : `${portfolioInsights.occupancyRate}%`}</strong>
+                    <small>
+                      {portfolioInsights.occupiedUnits} occupied · {portfolioInsights.vacantUnits} available
+                    </small>
+                    <div className="portfolio-kpi-track">
+                      <i style={{ width: `${portfolioInsights.occupancyRate ?? 0}%` }} />
+                    </div>
+                  </article>
+                  <article className="portfolio-kpi-card">
+                    <span>RENT SCHEDULES PAID</span>
+                    <strong>
+                      {portfolioInsights.scheduleCount
+                        ? `${Math.round((portfolioInsights.paidSchedules / portfolioInsights.scheduleCount) * 100)}%`
+                        : "—"}
+                    </strong>
+                    <small>
+                      {portfolioInsights.paidSchedules} paid · {portfolioInsights.overdueSchedules} overdue
+                    </small>
+                    <div className="portfolio-kpi-track">
+                      <i style={{
+                        width: `${portfolioInsights.scheduleCount
+                          ? (portfolioInsights.paidSchedules / portfolioInsights.scheduleCount) * 100
+                          : 0}%`,
+                      }} />
+                    </div>
+                  </article>
+                  <article className="portfolio-kpi-card collected">
+                    <span>COLLECTED THIS MONTH</span>
+                    <strong>{portfolioInsights.currentMonthCollection.toLocaleString()} <small>RWF</small></strong>
+                    <small>From the latest recorded rent payments</small>
+                    <Wallet size={19} />
+                  </article>
+                </div>
+
+                <div className="portfolio-chart-grid">
+                  <div className="portfolio-panel">
+                    <div className="portfolio-panel-heading">
+                      <div>
+                        <h3>Collection trend</h3>
+                        <p>Rent received across the last six months</p>
+                      </div>
+                      <span className="portfolio-panel-icon"><Wallet size={16} /></span>
+                    </div>
+                    {dashboardRecords.rent_payments?.length ? (
+                      <div className="collection-trend-chart" aria-label="Monthly rent collection chart">
+                        {portfolioInsights.recentCollections.map((month) => (
+                          <div className="collection-month" key={month.key}>
+                            <strong title={`${month.amount.toLocaleString()} RWF`}>
+                              {month.amount > 0 ? month.amount.toLocaleString() : "—"}
+                            </strong>
+                            <div className="collection-month-track">
+                              <i style={{
+                                height: `${month.amount
+                                  ? Math.max(5, (month.amount / portfolioInsights.largestMonthlyCollection) * 100)
+                                  : 2}%`,
+                              }} />
+                            </div>
+                            <small>{month.label}</small>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="portfolio-empty">No rent payments have been recorded yet.</div>
+                    )}
+                  </div>
+
+                  <div className="portfolio-panel">
+                    <div className="portfolio-panel-heading">
+                      <div>
+                        <h3>Rent schedule health</h3>
+                        <p>Schedules grouped by current status</p>
+                      </div>
+                      <span className="portfolio-panel-icon"><CircleAlert size={16} /></span>
+                    </div>
+                    {portfolioInsights.scheduleCount ? (
+                      <div className="schedule-health-list">
+                        {[
+                          { label: "Paid", value: portfolioInsights.paidSchedules, tone: "paid" },
+                          { label: "Open", value: portfolioInsights.openSchedules, tone: "open" },
+                          { label: "Overdue", value: portfolioInsights.overdueSchedules, tone: "overdue" },
+                        ].map((item) => (
+                          <div className="schedule-health-row" key={item.label}>
+                            <div><span className={`schedule-health-dot ${item.tone}`} />{item.label}<strong>{item.value}</strong></div>
+                            <div className="schedule-health-track">
+                              <i
+                                className={item.tone}
+                                style={{ width: `${(item.value / portfolioInsights.scheduleCount) * 100}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                        {portfolioInsights.overdueSchedules > 0 && (
+                          <p className="overdue-value">
+                            {portfolioInsights.overdueAmount.toLocaleString()} RWF currently overdue
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="portfolio-empty">No rent schedules to summarize yet.</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="portfolio-panel attention-panel">
+                  <div className="portfolio-panel-heading">
+                    <div>
+                      <h3>Needs your attention</h3>
+                      <p>Jump directly to the records behind each signal.</p>
+                    </div>
+                    <span className="portfolio-panel-icon attention-icon"><Bell size={16} /></span>
+                  </div>
+                  {portfolioAlerts.length ? (
+                    <div className="portfolio-alert-list">
+                      {portfolioAlerts.map(({ title, detail, count, section, Icon }) => (
+                        <button
+                          className="portfolio-alert-row"
+                          key={title}
+                          onClick={() => setActive(section)}
+                          type="button"
+                        >
+                          <span className="portfolio-alert-icon"><Icon size={16} /></span>
+                          <span className="portfolio-alert-copy"><strong>{title}</strong><small>{detail}</small></span>
+                          <b>{count}</b>
+                          <ChevronRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="portfolio-all-clear">
+                      <CheckCircle2 size={19} />
+                      <span>No overdue rent, urgent maintenance, or leases ending soon.</span>
+                    </div>
+                  )}
+                  <div className="portfolio-shortcuts">
+                    <button type="button" onClick={() => setActive("units")}>Manage units <ChevronRight size={14} /></button>
+                    <button type="button" onClick={() => setActive("rent_payments")}>View payments <ChevronRight size={14} /></button>
+                    <button type="button" onClick={() => setActive("maintenance_requests")}>Open maintenance <ChevronRight size={14} /></button>
+                  </div>
+                </div>
+              </section>
+            )}
           </>
         ) : (
           (active === "registrations" && isAdmin) ||

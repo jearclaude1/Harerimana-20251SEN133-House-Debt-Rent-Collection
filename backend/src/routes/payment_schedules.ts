@@ -50,11 +50,20 @@ const scheduleDetails = `
 // GET: Retrieve all payment schedules visible to the user.
 router.get(
   "/",
-  authorizeRoles("ADMIN", "LANDLORD"),
+  authorizeRoles("ADMIN", "LANDLORD", "TENANT"),
   async (req: AuthenticatedRequest, res: Response) => {
     let connection: oracledb.Connection | undefined;
 
     try {
+      const isTenant = req.user!.role === "TENANT";
+      if (isTenant && !req.user!.tenantId) {
+        res.status(403).json({
+          success: false,
+          message: "A tenant account is required to view rent schedules.",
+        });
+        return;
+      }
+
       connection = await getPool().getConnection();
 
       const isAdmin = req.user!.role === "ADMIN";
@@ -64,11 +73,20 @@ router.get(
           (isAdmin
             ? ` ORDER BY PS.DUE_DATE DESC, PS.SCHEDULE_ID DESC
                 FETCH FIRST 500 ROWS ONLY`
-            : ` WHERE P.LANDLORD_ID = :landlordId
+            : isTenant
+              ? ` WHERE EXISTS (
+                    SELECT 1
+                    FROM TENANCY_TENANTS TT
+                    WHERE TT.TENANCY_ID = TE.TENANCY_ID
+                      AND TT.TENANT_ID = :tenantId
+                  )
+                  ORDER BY PS.DUE_DATE DESC, PS.SCHEDULE_ID DESC
+                  FETCH FIRST 500 ROWS ONLY`
+              : ` WHERE P.LANDLORD_ID = :landlordId
                 ORDER BY PS.DUE_DATE DESC, PS.SCHEDULE_ID DESC
                 FETCH FIRST 500 ROWS ONLY`),
-        isAdmin
-          ? []
+        isAdmin ? [] : isTenant
+          ? { tenantId: req.user!.tenantId }
           : { landlordId: req.user!.landlordId },
         { outFormat: oracledb.OUT_FORMAT_OBJECT }
       );
