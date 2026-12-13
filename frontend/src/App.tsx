@@ -118,7 +118,7 @@ type ApiResponse = {
   database?: { DATABASE_USER?: string; PDB_NAME?: string };
 };
 
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = `${(import.meta.env.VITE_API_BASE_URL || "http://localhost:5000").replace(/\/$/, "")}/api`;
 const TOKEN_KEY = "rentflow_token";
 const USER_KEY = "rentflow_user";
 
