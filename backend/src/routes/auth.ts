@@ -168,7 +168,7 @@ router.post("/login", async (req: Request, res: Response) => {
     ) {
       res.status(400).json({
         success: false,
-        message: "Username and password are required.",
+        message: "Email or username and password are required.",
       });
       return;
     }
@@ -185,12 +185,20 @@ router.post("/login", async (req: Request, res: Response) => {
 
     connection = await getPool().getConnection();
 
+    const loginIdentifier = username.trim();
+
     const result = await connection.execute(
-      `SELECT USER_ID, USERNAME, PASSWORD_HASH, ROLE,
-              LANDLORD_ID, TENANT_ID, IS_ACTIVE
-       FROM USERS
-       WHERE USERNAME = :username`,
-      { username: username.trim() },
+      `SELECT U.USER_ID, U.USERNAME, U.PASSWORD_HASH, U.ROLE,
+              U.LANDLORD_ID, U.TENANT_ID, U.IS_ACTIVE
+       FROM USERS U
+       LEFT JOIN TENANTS T
+         ON T.TENANT_ID = U.TENANT_ID
+       WHERE UPPER(U.USERNAME) = UPPER(:identifier)
+          OR (
+            U.ROLE = 'TENANT'
+            AND LOWER(TRIM(T.EMAIL)) = LOWER(:identifier)
+          )`,
+      { identifier: loginIdentifier },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
     );
 
@@ -203,6 +211,14 @@ router.post("/login", async (req: Request, res: Response) => {
       TENANT_ID: number | null;
       IS_ACTIVE: string;
     }>;
+
+    if (users.length > 1) {
+      res.status(401).json({
+        success: false,
+        message: "This email is linked to more than one tenant account. Please contact your landlord.",
+      });
+      return;
+    }
 
     const user = users?.[0];
 
