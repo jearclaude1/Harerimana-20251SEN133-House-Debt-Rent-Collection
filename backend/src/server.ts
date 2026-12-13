@@ -17,6 +17,7 @@ import extension_requestsRouter from "./routes/extension_requests.js";
 import overdue_noticesRouter from "./routes/overdue_notices.js";
 import maintenance_requestsRouter from "./routes/maintenance_requests.js";
 import adminRouter from "./routes/admin.js";
+import recordsRouter from "./routes/records.js";
 
 dotenv.config();
 
@@ -51,6 +52,7 @@ app.get("/api/health", (_req, res) => {
 // AUTHENTICATION ROUTE
 app.use("/api/auth", authRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/records", recordsRouter);
 
 // RENTAL MANAGEMENT ROUTES
 app.use("/api/landlords", landlordsRouter);
