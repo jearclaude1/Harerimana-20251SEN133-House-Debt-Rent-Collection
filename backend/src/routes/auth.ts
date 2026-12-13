@@ -193,10 +193,13 @@ router.post("/login", async (req: Request, res: Response) => {
        FROM USERS U
        LEFT JOIN TENANTS T
          ON T.TENANT_ID = U.TENANT_ID
-       WHERE UPPER(U.USERNAME) = UPPER(:identifier)
-          OR (
+       WHERE (
             U.ROLE = 'TENANT'
             AND LOWER(TRIM(T.EMAIL)) = LOWER(:identifier)
+          )
+          OR (
+            U.ROLE IN ('LANDLORD', 'ADMIN')
+            AND UPPER(U.USERNAME) = UPPER(:identifier)
           )`,
       { identifier: loginIdentifier },
       { outFormat: oracledb.OUT_FORMAT_OBJECT }
