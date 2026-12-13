@@ -433,9 +433,10 @@ function AuthScreen({
 
           {mode !== "activate" && (
           <label style={labelStyle}>
-            Username
+            {mode === "login" ? "Email address or username" : "Username"}
             <input required value={username} onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter username" autoComplete="username" style={fieldStyle} />
+              placeholder={mode === "login" ? "Enter your registered email or username" : "Enter username"}
+              autoComplete="username" style={fieldStyle} />
           </label>
           )}
 
