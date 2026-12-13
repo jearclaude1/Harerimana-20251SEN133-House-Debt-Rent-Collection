@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Building2, DoorOpen, Users, FileText, Wallet,
   CalendarDays, Bell, Wrench, Search, RefreshCw, Menu, Database,
   CheckCircle2, CircleAlert, Loader2, ChevronRight,
-  Link2, LogOut, ShieldCheck, UserPlus, Check, XCircle
+  Link2, LogOut, ShieldCheck, UserPlus, Check, XCircle, Pencil, Trash2
 } from "lucide-react";
 
 type RowData = Record<string, unknown>;
@@ -544,6 +544,10 @@ export default function App() {
   const [maintenanceDescription, setMaintenanceDescription] = useState("");
   const [maintenancePriority, setMaintenancePriority] = useState("MEDIUM");
   const [maintenanceSubmitting, setMaintenanceSubmitting] = useState(false);
+  const [editRecord, setEditRecord] = useState<{ resource: string; id: number; fields: Record<string, string> } | null>(null);
+  const [recordSaving, setRecordSaving] = useState(false);
+  const canManageRecords = user?.role === "ADMIN" || user?.role === "LANDLORD";
+  const editableRecordPages = ["properties", "units", "tenants", "maintenance_requests"];
  
   const emptyTenantForm: TenantForm = {
   fullName: "",
@@ -624,6 +628,52 @@ const [tenantOptionsLoading, setTenantOptionsLoading] = useState(false);
       setLoading(false);
     }
   }, [token]);
+
+  function beginRecordEdit(resource: string, row: RowData) {
+    const idColumns: Record<string, string> = { properties: "PROPERTY_ID", units: "UNIT_ID", tenants: "TENANT_ID", maintenance_requests: "MAINTENANCE_ID" };
+    const id = Number(row[idColumns[resource]]);
+    if (!Number.isSafeInteger(id) || id <= 0) { setError("This record does not have a valid ID."); return; }
+    const fieldMap: Record<string, Array<[string, string]>> = {
+      properties: [["address", "ADDRESS"], ["type", "TYPE"], ["squareFootage", "SQUARE_FOOTAGE"], ["yearBuilt", "YEAR_BUILT"]],
+      units: [["propertyId", "PROPERTY_ID"], ["unitNumber", "UNIT_NUMBER"], ["bedrooms", "BEDROOMS"], ["bathrooms", "BATHROOMS"], ["rentPrice", "RENT_PRICE"]],
+      tenants: [["fullName", "FULL_NAME"], ["contact", "CONTACT"], ["email", "EMAIL"]],
+      maintenance_requests: [["description", "DESCRIPTION"], ["priority", "PRIORITY"]],
+    };
+    const fields = Object.fromEntries((fieldMap[resource] ?? []).map(([key, column]) => [key, row[column] == null ? "" : String(row[column])]));
+    setEditRecord({ resource, id, fields });
+    setError("");
+    setActionMessage("");
+  }
+
+  async function saveRecordEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editRecord) return;
+    setRecordSaving(true); setError(""); setActionMessage("");
+    try {
+      const data = await apiRequest(`/records/${editRecord.resource}/${editRecord.id}`, token, { method: "PUT", body: JSON.stringify(editRecord.fields) });
+      setActionMessage(data.message || "Record updated successfully.");
+      const resource = editRecord.resource;
+      setEditRecord(null);
+      await loadTable(resource);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update this record.");
+    } finally { setRecordSaving(false); }
+  }
+
+  async function deleteRecord(resource: string, row: RowData) {
+    const idColumns: Record<string, string> = { properties: "PROPERTY_ID", units: "UNIT_ID", tenants: "TENANT_ID", maintenance_requests: "MAINTENANCE_ID" };
+    const id = Number(row[idColumns[resource]]);
+    if (!Number.isSafeInteger(id) || id <= 0) { setError("This record does not have a valid ID."); return; }
+    if (!window.confirm("Delete this record? This cannot be undone. Records with linked rental or payment history are protected.")) return;
+    setError(""); setActionMessage("");
+    try {
+      const data = await apiRequest(`/records/${resource}/${id}`, token, { method: "DELETE" });
+      setActionMessage(data.message || "Record deleted successfully.");
+      await loadTable(resource);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete this record.");
+    }
+  }
 
   const loadUnpaidSchedules = useCallback(async () => {
     setUnpaidSchedulesLoading(true);
@@ -3400,6 +3450,9 @@ const tenantAvailableUnits = useMemo(
                       {active === "tenants" && user.role === "LANDLORD" && (
                         <th style={styles.th}>Account activation</th>
                       )}
+                      {canManageRecords && editableRecordPages.includes(active) && (
+                        <th style={styles.th}>Actions</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -3446,6 +3499,16 @@ const tenantAvailableUnits = useMemo(
                             )}
                           </td>
                         )}
+                        {canManageRecords && editableRecordPages.includes(active) && (
+                          <td style={{ ...styles.td, display: "flex", gap: 7 }}>
+                            <button type="button" onClick={() => beginRecordEdit(active, row)} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "1px solid #d7e8dd", borderRadius: 7, padding: "7px 9px", background: "#eef8f1", color: "#16733c", fontWeight: 700, cursor: "pointer" }}>
+                              <Pencil size={13} /> Update
+                            </button>
+                            <button type="button" onClick={() => void deleteRecord(active, row)} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "1px solid #f0d8d5", borderRadius: 7, padding: "7px 9px", background: "#fff3f1", color: "#a13c31", fontWeight: 700, cursor: "pointer" }}>
+                              <Trash2 size={13} /> Delete
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -3453,6 +3516,37 @@ const tenantAvailableUnits = useMemo(
               </div>
             )}
           </section>
+        )}
+
+        {editRecord && (
+          <div role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !recordSaving) setEditRecord(null); }} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(16, 30, 23, .48)", display: "grid", placeItems: "center", padding: 18 }}>
+            <form onSubmit={saveRecordEdit} onClick={(event) => event.stopPropagation()} style={{ width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto", background: "#fff", borderRadius: 14, padding: 22, boxShadow: "0 20px 60px rgba(0,0,0,.2)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                <div><h2 style={{ margin: 0, fontSize: 18, color: "#1b3026" }}>Update {titles[editRecord.resource]?.slice(0, -1) || "record"}</h2><p style={{ ...styles.muted, margin: "5px 0 0" }}>Changes are saved to the Oracle database.</p></div>
+                <button type="button" disabled={recordSaving} onClick={() => setEditRecord(null)} style={{ border: 0, background: "transparent", color: "#68766f", cursor: "pointer", padding: 5 }}><XCircle size={20} /></button>
+              </div>
+              {Object.entries(editRecord.fields).map(([key, value]) => (
+                <label key={key} style={{ ...tenantFieldStyle, marginBottom: 12 }}>
+                  {formatColumn(key)}
+                  {key === "priority" ? (
+                    <select value={value} onChange={(event) => setEditRecord((current) => current ? { ...current, fields: { ...current.fields, [key]: event.target.value } } : current)} style={tenantInputStyle}>
+                      {["LOW", "MEDIUM", "HIGH", "URGENT"].map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+                    </select>
+                  ) : (
+                    <input required={["address", "type", "unitNumber", "rentPrice", "fullName", "contact", "description"].includes(key)}
+                      type={["squareFootage", "yearBuilt", "propertyId", "bedrooms", "bathrooms", "rentPrice"].includes(key) ? "number" : "text"}
+                      step={key === "bathrooms" ? "0.1" : "any"} value={value}
+                      onChange={(event) => setEditRecord((current) => current ? { ...current, fields: { ...current.fields, [key]: event.target.value } } : current)}
+                      style={tenantInputStyle} />
+                  )}
+                </label>
+              ))}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 9, marginTop: 18 }}>
+                <button type="button" disabled={recordSaving} onClick={() => setEditRecord(null)} style={{ border: "1px solid #dfe7e2", borderRadius: 8, padding: "10px 14px", background: "#fff", color: "#526158", fontWeight: 700, cursor: "pointer" }}>Cancel</button>
+                <button type="submit" disabled={recordSaving} style={{ border: 0, borderRadius: 8, padding: "10px 16px", background: "#159b4c", color: "#fff", fontWeight: 700, cursor: recordSaving ? "wait" : "pointer" }}>{recordSaving ? "Saving..." : "Save changes"}</button>
+              </div>
+            </form>
+          </div>
         )}
 
         <footer style={{
